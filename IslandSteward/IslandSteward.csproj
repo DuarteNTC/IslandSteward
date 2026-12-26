@@ -6,7 +6,7 @@
 
     <!-- Plugin manifest. DalamudPackager turns these into IslandSteward.json at build time. -->
     <Name>Island Steward</Name>
-    <Author>YOUR-GITHUB-NAME</Author>
+    <Author>DuarteNTC</Author>
     <Punchline>See what your Island Sanctuary still needs.</Punchline>
     <Description>Shows the state of your Island Sanctuary and what is left to do to reach rank 20 and finish every island quest. Plans the most valuable workshop agenda and gathers what it needs.
 
@@ -14,8 +14,8 @@ Commands:
 /steward - open the main window
 /steward stop - stop the running job
 /steward config - open the settings</Description>
-    <RepoUrl>https://github.com/YOUR-GITHUB-NAME/IslandSteward</RepoUrl>
-    <IconUrl>https://raw.githubusercontent.com/YOUR-GITHUB-NAME/IslandSteward/main/images/icon.png</IconUrl>
+    <RepoUrl>https://github.com/DuarteNTC/IslandSteward</RepoUrl>
+    <IconUrl>https://raw.githubusercontent.com/DuarteNTC/IslandSteward/main/images/icon.png</IconUrl>
     <Tags>utility</Tags>
     <Changelog>"Do everything" now chooses the workshop crafts first and then gets what they need. New page to farm EXP on the ground or by flying, or to farm the items you pick.</Changelog>
   </PropertyGroup>

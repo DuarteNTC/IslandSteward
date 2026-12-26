@@ -1,52 +1,206 @@
-# Island Steward
+<p align="center">
+  <img src="docs/images/banner.png" alt="Island Steward: your Island Sanctuary, planned and looked after. A Dalamud plugin for FINAL FANTASY XIV." width="100%">
+</p>
 
-A Dalamud plugin for FFXIV that shows the state of your Island Sanctuary, what is left to do to reach rank 20 and finish every island quest, plans the best workshop agenda for your materials, and does some of the work for you.
+<p align="center">
+  <a href="https://github.com/DuarteNTC/IslandSteward/actions/workflows/build.yml"><img src="https://github.com/DuarteNTC/IslandSteward/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/Dalamud_API-15-ffb02e" alt="Dalamud API 15">
+  <img src="https://img.shields.io/badge/status-early_testing-c4632a" alt="Status: early testing">
+</p>
 
-It only acts when you press a button on the Automation tab. **The automation has not been tested in the game yet, so watch it while it runs.** `/steward stop` stops it.
+**Island Steward looks at your Island Sanctuary, works out what it needs, and does the chores for you.**
 
-## Use
+An island has a lot to keep track of: animals to feed, crops to plant, granaries to send out, buildings to upgrade, and a workshop agenda that needs the right materials on the right day. Island Steward starts from the workshops. It picks the crafts that should earn the most cowries, works backwards to everything their recipes need, and then goes and gets it.
 
-`/steward` opens the window, `/steward config` the settings. Travel to your island once so it can read it.
+It only acts when you press a button, and you can stop it at any time.
 
-| Tab | Shows |
+> [!WARNING]
+> **This is an early version.** Some parts have not been tried in the game yet, see [What works today](#what-works-today). Stay at the keyboard while it runs.
+>
+> Automating play is against the FINAL FANTASY XIV terms of service. Use it at your own risk.
+
+**Contents:** [What it can do](#what-it-can-do) · [Do everything](#how-do-everything-works) · [What works today](#what-works-today) · [Install](#install) · [Commands and settings](#commands-and-settings) · [Questions](#questions) · [For developers](#for-developers) · [Credits](#credits)
+
+## What it can do
+
+### See what your island needs today
+
+One page shows your animals, crops, buildings and granaries, next week's crafts, and what is still missing for them. Press **Do everything**, or pick a single job.
+
+<img src="docs/images/today.png" alt="The Today page with cards for animals, crops, buildings and granaries, the week plan, and the missing materials" width="820">
+
+### Plan the workshops
+
+It plans this week and the next, hour by hour, for all your workshops. The plan takes into account popularity, supply, the crafts you have unlocked, and the materials you have or can get in time. It sets aside what your next buildings need and can choose your rest days.
+
+<img src="docs/images/workshops.png" alt="The Workshops page with the week plan and the crafts of each workshop by hour" width="820">
+
+### Know what to get, and where
+
+The shopping list shows every missing item, where it comes from, and the day it is needed.
+
+<img src="docs/images/shopping.png" alt="The Shopping list page with each missing item, its source and the day it is needed" width="820">
+
+### Farm EXP or items
+
+- **EXP:** go around a loop on the ground, or one on the mountain top once you can fly. It stops at the next rank, after an hour, or when you say so, and shows the EXP per hour.
+- **Items:** choose what you want and how many. It gathers until you have them.
+- **Selling:** it can sell loop items that fill up. This is off by default because it cannot be undone. It keeps the amount you choose and what your workshops and next buildings need.
+
+<img src="docs/images/farm.png" alt="The Farm EXP page with the ground and flying loops and a list of items to farm" width="820">
+
+### Follow the way to rank 20
+
+Every tool, building, landmark, vision and quest that is left, sorted by rank: what is ready, what is waiting, and what it is waiting for.
+
+<img src="docs/images/goals.png" alt="The Goals page listing what is left for each rank" width="820">
+
+There are also pages for the state of your island (**My island**) and for everything the plugin did (**History**).
+
+<sub>The pictures are drawn outside the game with data from a real island. In the game, items also have their icons.</sub>
+
+## How "Do everything" works
+
+```mermaid
+flowchart TD
+    A["1. Choose the crafts<br/>for this week and next"] --> B["What do their recipes need?"]
+    B --> C["2. Collect what the animals dropped"]
+    C --> D["3. Feed the animals"]
+    D --> E["4. Harvest, sow and water"]
+    E --> F["5. Send the granaries"]
+    F --> G["6. Gather what is missing"]
+    G --> H["7. Finish and upgrade buildings"]
+    H --> I["8. Put the same crafts<br/>in the agenda"]
+```
+
+- If one job fails, it tells you why and goes on with the next.
+- Days whose materials are still missing stay empty, and it tells you which ones.
+- Days that already have crafts stay as they are.
+
+**It spends things.** Upgrades use materials, granary trips cost 50 cowries a day each, seeds cost 2 cowries, and feed uses up apples. Hover over a button to see what it will do.
+
+## What works today
+
+Version 0.6.0.0, tested on one island at rank 13.
+
+| Part | In the game |
 |---|---|
-| Next | What can be done now, what is missing, and tips |
-| Goals to rank 20 | Tools, buildings, landmarks, caves, visions and quests by rank |
-| Materials | Everything still needed, what you have, and where it comes from |
-| Island | Buildings, granaries, crops and animals |
-| EXP | EXP left per rank and a rough number of days |
-| Workshops | The best agenda for this week and the next, and what it needs |
-| Automation | Collect leavings, feed animals, tend crops, upgrade buildings, send granaries, gather, fill the agenda, or all of it at once |
+| Reading the island, planning and goals | ✅ Works |
+| Collecting leavings and feeding animals | ✅ Works |
+| Sowing | ✅ Works |
+| Choosing the crafts and filling the agenda | ✅ Works |
+| Sending the granaries | ✅ Works |
+| Buying seeds | ⚠️ The shop did not answer in the last test |
+| Upgrading buildings | ⚠️ The logboard offered no upgrade in the last test |
+| Harvesting and watering | 🧪 Not tried yet |
+| Finishing buildings and landmarks | 🧪 Not tried yet |
+| Gathering, farming EXP and items | 🧪 Not tried yet |
+| Selling | 🧪 Not tried yet |
+| Flying | 🧪 Not tried yet |
 
-Gathering and walking need the vnavmesh plugin.
+**Planned:** catching, calling and petting animals, crafting island tools, and building new plots and landmarks.
 
-## Folders
+## Install
+
+You need:
+
+- The game started through [XIVLauncher](https://goatcorp.github.io/) with Dalamud turned on
+- The [vnavmesh](https://github.com/awgil/ffxiv_navmesh) plugin, which finds the way for your character. Without it you can still see the plans.
+- Your own Island Sanctuary
+
+There is **no ready-made download yet**, so for now you build it yourself:
+
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Git](https://git-scm.com/).
+2. Get the code and build it:
+   ```
+   git clone https://github.com/DuarteNTC/IslandSteward.git
+   cd IslandSteward
+   dotnet build IslandSteward.slnx
+   ```
+3. In the game, open `/xlsettings` > **Experimental**. Under **Dev Plugin Locations**, add the full path of `IslandSteward\IslandSteward\bin\x64\Debug\IslandSteward.dll`, press **+** and save.
+4. Open `/xlplugins` > **Dev Tools** > **Installed Dev Plugins** and turn on **Island Steward**.
+5. Travel to your island. The window opens by itself.
+
+The first job that needs to walk may wait a few minutes while vnavmesh makes a map of your island. This happens again when your buildings change.
+
+## Commands and settings
+
+| Command | What it does |
+|---|---|
+| `/steward` | Opens the window |
+| `/steward stop` | Stops what the plugin is doing |
+| `/steward config` | Opens the settings |
+
+In the settings you can choose:
+
+- whether the window opens when you arrive
+- whether you ride the company chocobo or a random mount
+- whether it flies when the island allows it
+- whether it picks next week's rest days
+- how long the granaries go out for, from 1 to 7 days
+
+## Questions
+
+**Can I use it together with visland or Explorer's Icebox?**
+Yes, but do not let two plugins control your character at the same time.
+
+**Why does it not fly?**
+Flying on the island needs rank 10 and the quest "The Land, Wind, and Sea". The **My island** page shows what is missing.
+
+**How good are the workshop plans?**
+In a test outside the game over 100 seasons, with unlimited materials, they were worth about the same as the community agendas from Overseas Casuals: 100.3% on average, 98% at worst. On a real island, the materials you have make the difference.
+
+**Does it send my data anywhere?**
+No. Settings, history and the state of your island are saved on your PC, in `%AppData%\XIVLauncher\pluginConfigs`.
+
+**Something went wrong. What now?**
+Press **Stop** or type `/steward stop`. Then [open an issue](https://github.com/DuarteNTC/IslandSteward/issues) with what you pressed, what happened, and the lines from the **History** page.
+
+## For developers
+
+<details>
+<summary>Folders, build, tests and releases</summary>
+
+### Folders
 
 | Folder | Content |
 |---|---|
-| `IslandSteward/Game` | Reads the island from game memory into a snapshot |
-| `IslandSteward/Automation` | The jobs, movement and the recorder |
-| `IslandSteward/Planning` | Turns a snapshot into goals and a workshop agenda. No game code, so it can be tested |
-| `IslandSteward/Data` | Costs, ranks and names, made by `tools/make_data.py` and `tools/make_workshop_data.py` |
-| `IslandSteward/Windows` | The windows |
-| `tools/Checks` | Tests for the planner |
+| `IslandSteward/Game` | Reads the island from game memory into a snapshot, and holds the actions in the game |
+| `IslandSteward/Planning` | Turns a snapshot into goals, chores and an agenda. It does not touch the game, so it can be tested |
+| `IslandSteward/Automation` | The jobs, movement, and a recorder that shows what the game does when you do something by hand |
+| `IslandSteward/Windows` | The dashboard and the settings |
+| `IslandSteward/Data` | Costs, ranks, places and seasons, made by the scripts in `tools` |
+| `tools/Checks` | Tests for the planning code |
+| `tools/Preview` | Draws the dashboard outside the game |
+| `design` | Mocks and icon drafts |
 
-## Build and test
+### Build and test
 
-Needs the .NET 10 SDK and a game started once through XIVLauncher.
+This needs the .NET 10 SDK and a game started at least once through XIVLauncher.
 
 ```
 dotnet build IslandSteward.slnx
-dotnet run --project tools/Checks
-dotnet run --project tools/Checks -- "%AppData%\XIVLauncher\pluginConfigs\IslandSteward\island-XXXX.json"
+dotnet run -c Release --project tools/Checks
 ```
 
-The last one prints the plan for a real island, from the snapshot the plugin saves.
+To print the plan for a real island, pass the snapshot the plugin saved:
+
+```
+dotnet run -c Release --project tools/Checks -- "%AppData%\XIVLauncher\pluginConfigs\IslandSteward\island-XXXX.json"
+```
+
+### Release
+
+Raise `<Version>` in `IslandSteward/IslandSteward.csproj` and push a matching tag, such as `v0.6.0.0`. GitHub Actions then builds the plugin, creates the release and updates `repo.json`. A tag such as `testing-v0.6.1.0` makes a testing release.
+
+</details>
 
 ## Credits
 
-Workshop supply peaks per season come from [Overseas Casuals](https://github.com/Overseas-Casuals/recs-bot-java). That repository has no licence file, so ask them before publishing the data.
+- [Overseas Casuals](https://github.com/Overseas-Casuals/recs-bot-java): the workshop supply peaks for each season
+- [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox): the gathering spots of the two EXP loops
+- [visland](https://github.com/awgil/ffxiv_visland): showed how island windows and workshops can be controlled
+- [vnavmesh](https://github.com/awgil/ffxiv_navmesh): finds the paths
+- [Dalamud](https://github.com/goatcorp/Dalamud) and [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs): make plugins like this possible
 
-## Before publishing
-
-Replace `YOUR-GITHUB-NAME` in `IslandSteward.csproj`, and `images/icon.png`.
+Island Steward is a fan project and is not affiliated with Square Enix. FINAL FANTASY XIV © SQUARE ENIX.
