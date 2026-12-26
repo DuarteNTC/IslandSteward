@@ -13,9 +13,15 @@ namespace IslandSteward.Automation;
 /// <summary>The things the plugin can do for the player. Each one checks its result in the game's own state.</summary>
 public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker tracker, PlaceData places, Configuration config)
 {
-    private const uint Taskmaster = 1043078, Explorer = 1043081, CreatureComforter = 1043466;
+    private const uint Taskmaster = 1043078, Explorer = 1043081;
     private const uint SeafarerCowrie = 37549;
-    private const int CowriesPerDay = 50, StackSize = 999, NodesBeforeReturn = 10;
+    private const int CowriesPerDay = Chores.CowriesPerDay, StackSize = Chores.StackSize, NodesBeforeReturn = 10;
+
+    /// <summary>The crafts "Do everything" decided on at its start. Every later step works for these, so the plan does not change halfway.</summary>
+    private AgendaPlan? chosen;
+
+    private AgendaPlan? CurrentPlan => this.chosen is { } plan && tracker is { Snapshot: { } s, Plan: { } goals }
+        ? tracker.AgendaPlanner.Update(plan, s, goals, DateTime.UtcNow) : tracker.Agenda;
 
     /// <summary>Gathers until every item has reached the given stock.</summary>
     public async Task Gather(Dictionary<string, int> targets, CancellationToken token)
@@ -39,12 +45,12 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
                 .Where(n => types.TryGetValue(n.Type, out var type) && type.Items.Any(open.Contains) && !type.Items.Any(i => GameActions.Count(ids[i]) >= StackSize))
                 .Where(n => !recent.Contains(n.Id) && !broken.Contains(n.Id))
                 .MinBy(n => (Vector3.Distance(here, At(n)) + 15) / types[n.Type].Items.Count(open.Contains))
-                ?? throw new JobException("No reachable place left for: " + string.Join(", ", open));
+                ?? throw new JobException("No reachable place left for: " + string.Join(", ", open) + FullNote(open));
 
             var left = string.Join(", ", open.Select(i => $"{targets[i] - GameActions.Count(ids[i])} {Planner.Short(i)}"));
             runner.Show($"Going to {node.Type}. Still to gather: {left}");
             var drops = types[node.Type].Items.Select(i => ids[i]).ToArray();
-            var result = await this.GatherNode(node, drops, token);
+            var result = await this.GatherNode(node, drops, types[node.Type].Cave, token);
             Remember(recent, node.Id);
             if (result == NodeResult.Gathered)
             {
@@ -67,16 +73,25 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         }
     }
 
+    /// <summary>A spot whose other item is full is left alone, so that item can block the wanted one.</summary>
+    private string FullNote(HashSet<string> open)
+    {
+        var full = places.NodeTypes.Where(t => t.Items.Any(open.Contains)).SelectMany(t => t.Items).Distinct()
+            .Where(i => GameActions.Count(tracker.Data.Item(i).Id) >= StackSize).Select(Planner.Short).ToList();
+        return full.Count == 0 ? string.Empty : $". Your pouch is full of {string.Join(", ", full)}, which comes from the same places.";
+    }
+
     /// <summary>Collects what the player's own animals dropped.</summary>
     public async Task CollectLeavings(CancellationToken token)
     {
-        await this.SetMode(IslandMode.Gather, token);
-        var collected = 0;
-        foreach (var id in GameActions.AnimalsWithLeavings())
+        if (GameActions.AnimalsWithLeavings().Length == 0)
         {
-            if (await this.UseOnAnimal(id, "Collecting from", () => !GameActions.AnimalsWithLeavings().Contains(id), token))
-                collected++;
+            runner.Say("There is nothing to collect from your animals.");
+            return;
         }
+
+        await this.SetMode(IslandMode.Gather, token);
+        var collected = await this.VisitAnimals(GameActions.AnimalsWithLeavings(), "Collecting from", id => !GameActions.AnimalsWithLeavings().Contains(id), () => true, token);
 
         runner.Say($"Collected from {collected} animals.");
         if (GameActions.AnimalsWithLeavings().Length > 0)
@@ -86,7 +101,7 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
     /// <summary>Collects both granaries and sends them where the plan wants them.</summary>
     public async Task Granaries(CancellationToken token)
     {
-        var plan = tracker.Agenda ?? throw new JobException("The plan is still being calculated. Try again in a few seconds.");
+        var plan = this.CurrentPlan ?? throw new JobException("The plan is still being calculated. Try again in a few seconds.");
         await this.OpenWindow("MJIGatheringHouse", Explorer, "the granary window", token);
         if (!await Runner.Until(() => GameActions.GranaryLoaded, 8000, token))
             throw new JobException("The granary window did not load.");
@@ -131,27 +146,46 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
     /// <summary>Reads the whole agenda, plans again, and schedules every empty workshop day whose materials are there.</summary>
     public async Task FillAgenda(CancellationToken token)
     {
+        await this.ReadAgenda(token);
+        await this.Schedule(await this.ChooseBest(token), token);
+    }
+
+    private async Task<AgendaPlan> ChooseBest(CancellationToken token)
+    {
+        runner.Show("Choosing the best crafts");
+        var plan = await tracker.PlanAgendaNow().WaitAsync(token);
+        await Runner.Wait(1, token);
+        return plan ?? throw new JobException("There is no workshop to plan.");
+    }
+
+    private async Task OpenAgenda(CancellationToken token)
+    {
         await this.OpenWindow("MJICraftSchedule", Taskmaster, "the workshop agenda", token);
         if (!await Runner.Until(() => GameActions.AgendaCycle >= 0, 8000, token))
             throw new JobException("The workshop agenda did not load.");
+    }
 
-        var season = WorkshopData.SeasonNumber(DateTime.UtcNow);
-        var today = (int)(DateTime.UtcNow - WorkshopData.SeasonStart(season)).TotalDays;
+    /// <summary>Opens the agenda and reads every day, the rest days and the current supply.</summary>
+    private async Task ReadAgenda(CancellationToken token)
+    {
+        await this.OpenAgenda(token);
         GameActions.RequestDemand();
         if (!await Runner.Until(() => GameActions.DemandLoaded, 5000, token))
             runner.Say("The game did not send the current supply, so the known season table is used.");
         for (var cycle = 0; cycle < 14; cycle++)
         {
+            if (Rests(cycle))
+                continue;
             runner.Show($"Reading day {cycle + 1} of 14");
             await this.Show(cycle, token);
         }
+    }
 
-        runner.Show("Calculating the best agenda");
-        var plan = await tracker.PlanAgendaNow().WaitAsync(token);
-        await Runner.Wait(1, token);
-        if (plan == null)
-            throw new JobException("There is no workshop to plan.");
-
+    /// <summary>Puts the crafts of a plan into the open agenda. Only days that were read before are touched, and only empty ones.</summary>
+    private async Task Schedule(AgendaPlan plan, CancellationToken token)
+    {
+        var season = WorkshopData.SeasonNumber(DateTime.UtcNow);
+        var today = (int)(DateTime.UtcNow - WorkshopData.SeasonStart(season)).TotalDays;
         if (config.ChooseRestDays)
             await this.SetNextRestDays(plan, token);
 
@@ -162,6 +196,8 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         foreach (var day in plan.Days.Where(d => !d.Rest))
         {
             var cycle = ((day.Season - season) * 7) + day.Day;
+            if (cycle < today || Rests(cycle))
+                continue;
             var existing = tracker.Snapshot!.Week.Agenda.FirstOrDefault(a => a.Season == day.Season && a.Day == day.Day);
             var expected = new Dictionary<int, AgendaSlot[]>();
             for (var w = 0; w < day.Workshops.Count; w++)
@@ -215,6 +251,9 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         tracker.RequestPlan();
     }
 
+    /// <summary>The agenda window skips rest days, so they can be neither shown nor filled.</summary>
+    private static bool Rests(int cycle) => (GameActions.RestMask >> cycle & 1) != 0;
+
     private static int HourOfDay() => (int)(DateTime.UtcNow - WorkshopData.SeasonStart(1)).TotalHours % 24;
 
     private static Vector3 At(NodeInfo n) => new(n.X, n.Y, n.Z);
@@ -226,7 +265,7 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
             recent.Dequeue();
     }
 
-    private bool CanFly => tracker.Snapshot is { Rank: >= 10 } s && s.QuestsDone.Contains(70181);
+    private bool CanFly => config.Fly && tracker.Snapshot is { CanFly: true };
 
     private bool Take(Dictionary<string, int> free, AgendaSlot[] slots)
     {
@@ -268,11 +307,11 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         tracker.ReadNow();
     }
 
-    private async Task<NodeResult> GatherNode(NodeInfo node, uint[] drops, CancellationToken token)
+    private async Task<NodeResult> GatherNode(NodeInfo node, uint[] drops, bool cave, CancellationToken token)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            if (!await mover.GoTo(At(node), attempt == 0 ? 2.5f : 1f, this.CanFly && config.Fly, token))
+            if (!await mover.GoTo(At(node), attempt == 0 ? 2.5f : 1f, token, fly: !cave))
                 return NodeResult.Failed;
 
             var target = GameActions.FindNode(node.Id);
@@ -294,19 +333,13 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         return NodeResult.Failed;
     }
 
-    private async Task GetOffMount(CancellationToken token)
-    {
-        if (!GameActions.Mounted)
-            return;
-        GameActions.General(GameActions.Dismount);
-        await Runner.Until(() => !GameActions.Mounted, 5000, token);
-    }
+    private Task GetOffMount(CancellationToken token) => GameActions.Mounted ? mover.GetOff(token) : Task.CompletedTask;
 
     private async Task GoToNpc(uint npc, CancellationToken token)
     {
         var here = GameActions.Position;
         var place = places.Npcs.Where(n => n.Id == npc).Select(n => new Vector3(n.X, n.Y, n.Z)).MinBy(p => Vector3.Distance(p, here));
-        if (!await mover.GoTo(place, 3.5f, false, token))
+        if (!await mover.GoTo(place, 3.5f, token))
             throw new JobException("Could not walk to " + places.Npcs.First(n => n.Id == npc).Name + ".");
     }
 

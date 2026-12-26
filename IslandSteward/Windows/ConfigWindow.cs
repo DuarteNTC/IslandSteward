@@ -1,16 +1,26 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 
 namespace IslandSteward.Windows;
 
 public sealed class ConfigWindow : Window
 {
+    private static readonly string[] ToRecord =
+    [
+        "Craft a tool, for example the Iron Hatchet, once you can",
+        "Give a tool to the mammet who needs it",
+        "Catch one animal",
+    ];
+
+    private readonly Plugin plugin;
     private readonly Configuration configuration;
 
     public ConfigWindow(Plugin plugin)
         : base("Island Steward settings###IslandStewardConfig", ImGuiWindowFlags.AlwaysAutoResize)
     {
+        this.plugin = plugin;
         this.configuration = plugin.Configuration;
     }
 
@@ -52,5 +62,50 @@ public sealed class ConfigWindow : Window
             this.configuration.GranaryDays = days;
         if (ImGui.IsItemDeactivatedAfterEdit())
             this.configuration.Save();
+
+        if (ImGui.Button("Make the walk map again"))
+        {
+            this.configuration.MapMadeFor = string.Empty;
+            this.configuration.Save();
+        }
+
+        Ui.Tooltip("Use this if your character runs into something that was built. The next job then has vnavmesh make its map of the island again.");
+        if (this.configuration.MapMadeFor.Length == 0)
+        {
+            ImGui.SameLine();
+            ImGui.Text("The next job does it.");
+        }
+
+        ImGui.Separator();
+        this.DrawRecorder();
+    }
+
+    private void DrawRecorder()
+    {
+        var recorder = this.plugin.Recorder;
+        ImGui.TextWrapped("Teach the plugin: press Record, do each of these once by hand, then press Stop. The recording stays on this PC.");
+        foreach (var step in ToRecord)
+            ImGui.BulletText(step);
+        if (!recorder.Active)
+        {
+            using (ImRaii.Disabled(!this.plugin.Tracker.Live))
+            {
+                if (ImGui.Button("Record"))
+                    recorder.Start();
+            }
+
+            if (recorder.File != null)
+            {
+                ImGui.SameLine();
+                ImGui.Text($"Saved {recorder.Lines:N0} lines.");
+            }
+        }
+        else
+        {
+            if (ImGui.Button("Stop recording"))
+                recorder.Stop();
+            ImGui.SameLine();
+            ImGui.TextColored(Ui.Good, $"Recording, {recorder.Lines:N0} lines");
+        }
     }
 }

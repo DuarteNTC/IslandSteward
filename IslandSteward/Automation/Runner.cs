@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using IslandSteward.Game;
@@ -10,10 +12,24 @@ namespace IslandSteward.Automation;
 public sealed class JobException(string message) : Exception(message);
 
 /// <summary>Runs one job at a time on the framework thread. Nothing here starts by itself: every job comes from a button.</summary>
-public sealed class Runner(Navmesh navmesh) : IDisposable
+public sealed class Runner : IDisposable
 {
-    private const int LogSize = 60;
+    private const int LogSize = 200;
+    private readonly string logFile;
+    private readonly Navmesh navmesh;
     private CancellationTokenSource? cancel;
+
+    public Runner(Navmesh navmesh)
+    {
+        this.navmesh = navmesh;
+        this.logFile = Path.Combine(Plugin.PluginInterface.ConfigDirectory.FullName, "history.txt");
+        if (!File.Exists(this.logFile))
+            return;
+
+        // The file only grows while playing, so it is cut back to its last lines here.
+        this.Log.AddRange(File.ReadLines(this.logFile).TakeLast(LogSize));
+        File.WriteAllLines(this.logFile, this.Log);
+    }
 
     public string? Current { get; private set; }
 
@@ -42,7 +58,7 @@ public sealed class Runner(Navmesh navmesh) : IDisposable
             {
                 if (!IslandReader.IsOnOwnIsland())
                     throw new JobException("Go to your own island first.");
-                if (navmesh.Running)
+                if (this.navmesh.Running)
                     throw new JobException("Another plugin is already moving your character. Stop it first.");
                 await job(token);
                 this.Say("Finished: " + name);
@@ -64,7 +80,7 @@ public sealed class Runner(Navmesh navmesh) : IDisposable
             }
             finally
             {
-                navmesh.Stop();
+                this.navmesh.Stop();
                 this.Current = null;
             }
         });
@@ -72,13 +88,25 @@ public sealed class Runner(Navmesh navmesh) : IDisposable
 
     public void Stop() => this.cancel?.Cancel();
 
+    public void DismissError() => this.LastError = null;
+
     public void Say(string text)
     {
         this.Status = text;
-        this.Log.Add($"{DateTime.Now:HH:mm:ss} {text}");
+        var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text.Replace('\n', ' ')}";
+        this.Log.Add(line);
         if (this.Log.Count > LogSize)
             this.Log.RemoveAt(0);
         Plugin.Log.Information("{Text}", text);
+        try
+        {
+            Plugin.PluginInterface.ConfigDirectory.Create();
+            File.AppendAllText(this.logFile, line + Environment.NewLine);
+        }
+        catch (IOException ex)
+        {
+            Plugin.Log.Warning(ex, "Could not save the history");
+        }
     }
 
     public void Show(string status) => this.Status = status;
@@ -114,6 +142,6 @@ public sealed class Runner(Navmesh navmesh) : IDisposable
     public void Dispose()
     {
         this.Stop();
-        navmesh.Stop();
+        this.navmesh.Stop();
     }
 }

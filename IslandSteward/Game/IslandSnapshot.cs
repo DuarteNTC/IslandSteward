@@ -83,6 +83,9 @@ public sealed record IslandSnapshot
     /// <summary>Key items whose recipe the crafting log does not offer yet.</summary>
     public HashSet<int> LockedTools { get; init; } = [];
 
+    /// <summary>Whether the game allows flying on the island right now.</summary>
+    public bool CanFly { get; init; }
+
     public WorkshopWeek Week { get; init; } = new();
 
     /// <summary>The whole IslandState as hex, so wrong field positions can be found from a saved file.</summary>

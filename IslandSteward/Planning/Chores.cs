@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using IslandSteward.Game;
+
+namespace IslandSteward.Planning;
+
+public enum ChoreKind { Animals, Crops, Buildings, Granaries }
+
+/// <param name="Tasks">How many things need doing. 0 = nothing now.</param>
+/// <param name="Action">Text for the button.</param>
+public sealed record Chore(ChoreKind Kind, int Tasks, string Headline, string Detail, string Action);
+
+/// <summary>Turns the island's state into the few things worth doing today. Uses the same rules as the jobs, so the cards never promise something a job skips.</summary>
+public static class Chores
+{
+    public const int StackSize = 999, FullWater = 3, CowriesPerDay = 50;
+
+    /// <summary>Growth 1 to 3 are sprout, seedling and blossom. It is not proven yet whether 3 or 4 is the ripe one.</summary>
+    public const int Blossom = 3;
+
+    public static List<Chore> Today(IslandSnapshot s, Plan plan, AgendaPlan? agenda, int granaryDays) =>
+        [Animals(s), Crops(s, agenda), Buildings(s, plan), Granaries(s, granaryDays)];
+
+    /// <summary>Item and the stock to gather it up to.</summary>
+    public static Dictionary<string, int> MissingToGather(AgendaPlan? plan) =>
+        plan?.Needs.Where(n => n is { Source: SourceKind.Gather, Reachable: true, Missing: > 0 }).ToDictionary(n => n.Item, n => Math.Min(n.Need, StackSize)) ?? [];
+
+    /// <summary>What the recipes of the planned crafts, and the next buildings, still lack: one line for each place it comes from.</summary>
+    public static List<string> ToDo(AgendaPlan plan)
+    {
+        var lines = plan.Needs.Where(n => n.Missing > 0).GroupBy(n => n.Source is SourceKind.Gather && !n.Reachable ? "Not reachable yet" : n.Source switch
+        {
+            SourceKind.Gather => "To gather",
+            SourceKind.Crop => "To grow",
+            SourceKind.Animal => "From your animals",
+            _ => "From the granaries",
+        }).Select(g => $"{g.Key}: {string.Join(", ", g.Select(n => $"{n.Missing} {Planner.Short(n.Item)}"))}").ToList();
+        return lines.Count > 0 ? lines : ["Every material is already there."];
+    }
+
+    private static Chore Animals(IslandSnapshot s)
+    {
+        var hungry = s.Animals.Count(a => FeedingRules.ShouldFeed(a.Food, a.Mood, a.Cared));
+        var leavings = s.Animals.Count(a => a.LeavingsReady && !a.Cared);
+        var toCollect = leavings == 0 ? "Nothing to collect" : $"{Count(leavings, "leaving", "leavings")} to collect";
+        var tasks = (hungry > 0 ? 1 : 0) + (leavings > 0 ? 1 : 0);
+        if (s.Animals.Count == 0)
+            return new(ChoreKind.Animals, 0, "No animals yet", "Catch some to earn more", "Check on them");
+        return hungry > 0 ? new(ChoreKind.Animals, tasks, hungry == 1 ? "1 is hungry" : $"{hungry} are hungry", toCollect, "Take care of them")
+            : leavings > 0 ? new(ChoreKind.Animals, tasks, Count(leavings, "leaving", "leavings"), "Everyone has eaten", "Collect")
+            : new(ChoreKind.Animals, 0, "All happy", toCollect, "Check on them");
+    }
+
+    private static Chore Crops(IslandSnapshot s, AgendaPlan? agenda)
+    {
+        var mine = s.Crops.Where(c => !c.Cared).ToList();
+        var empty = mine.Count(c => c.Type == 0);
+        var ripe = mine.Count(c => c.Type != 0 && c.Growth >= Blossom);
+        var dry = mine.Count(c => c.Type != 0 && c.Water < FullWater);
+        var tasks = new[] { empty, ripe, dry }.Count(n => n > 0);
+        if (s.Crops.Count == 0)
+            return new(ChoreKind.Crops, 0, "No cropland yet", "Build it first", "Check crops");
+        if (ripe > 0)
+            return new(ChoreKind.Crops, tasks, ripe == 1 ? "1 may be ripe" : $"{ripe} may be ripe", empty > 0 ? $"{Count(empty, "plot", "plots")} empty" : "Then plants again", "Harvest and plant");
+        if (empty > 0)
+        {
+            var seeds = agenda?.Plant.Select(p => Planner.Short(p.Crop.Crop)).Distinct().ToList() ?? [];
+            var what = seeds.Count == 0 ? "Choosing the seeds" : string.Join(", ", seeds.Take(2)) + (seeds.Count > 2 ? $" and {seeds.Count - 2} more" : string.Empty);
+            return new(ChoreKind.Crops, tasks, $"{Count(empty, "plot", "plots")} empty", what, "Plant");
+        }
+
+        return dry > 0 ? new(ChoreKind.Crops, tasks, $"{Count(dry, "plot", "plots")} dry", "Nothing is ripe yet", "Water")
+            : new(ChoreKind.Crops, 0, "All growing", "Nothing to do yet", "Check crops");
+    }
+
+    private static Chore Buildings(IslandSnapshot s, Plan plan)
+    {
+        var finished = plan.Goals.Where(g => g.Status == GoalStatus.Confirm).ToList();
+        var ready = plan.Goals.Where(g => g.Upgrade != null && g.Status == GoalStatus.Ready).ToList();
+        if (finished.Count > 0)
+        {
+            return new(ChoreKind.Buildings, finished.Count + ready.Count, $"{finished.Count} finished",
+                ready.Count > 0 ? $"And {Count(ready.Count, "upgrade", "upgrades")} to start" : Names(finished), ready.Count > 0 ? "Finish and upgrade" : "Finish");
+        }
+
+        if (ready.Count > 0)
+            return new(ChoreKind.Buildings, ready.Count, Count(ready.Count, "upgrade", "upgrades"), Names(ready), "Upgrade");
+
+        var hours = s.Workshops.Concat(s.Granaries).Append(s.Cropland).Append(s.Pasture).Where(b => b.Constructing).Select(b => b.HoursLeft)
+            .Concat(s.Landmarks.Where(l => l.Constructing).Select(l => l.HoursLeft)).ToList();
+        return hours.Count > 0
+            ? new(ChoreKind.Buildings, 0, $"{hours.Count} under way", $"Next one in about {Math.Max(1, hours.Min())} h", "Check signs")
+            : new(ChoreKind.Buildings, 0, "Nothing to build", "Materials or rank missing", "Check signs");
+    }
+
+    private static Chore Granaries(IslandSnapshot s, int days)
+    {
+        var built = s.Granaries.Count(g => g.Level > 0);
+        if (built == 0)
+            return new(ChoreKind.Granaries, 0, "No granary yet", "Build one first", "Send");
+        if (!s.GranariesKnown)
+            return new(ChoreKind.Granaries, 0, "Not checked yet", "Sending also looks at them", "Check and send");
+
+        var runs = s.GranaryRuns.Take(built).ToList();
+        var idle = runs.Count(r => r.DaysLeft == 0);
+        var cost = Math.Min(runs.Sum(r => Math.Max(0, days - r.DaysLeft)) * CowriesPerDay, s.SeafarerCowries / CowriesPerDay * CowriesPerDay);
+        var price = cost > 0 ? $"Sending costs {cost:N0}" : "Paid for the whole time";
+        return idle > 0 ? new(ChoreKind.Granaries, idle, $"{idle} waiting", price, "Send")
+            : new(ChoreKind.Granaries, 0, $"Out for {Count(runs.Min(r => r.DaysLeft), "day", "days")}", cost > 0 ? $"Extending costs {cost:N0}" : price, "Extend");
+    }
+
+    private static string Names(List<Goal> goals) => goals[0].Name.Replace(": ", " to ") + (goals.Count > 1 ? $" and {goals.Count - 1} more" : string.Empty);
+
+    private static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+}

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Draws the dashboard to PNG files without the game, from a saved island-*.json. See Program.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../IslandSteward/Data/*.cs;../../IslandSteward/Planning/*.cs;../../IslandSteward/Game/IslandSnapshot.cs" />
+    <Compile Include="../../IslandSteward/Windows/Dashboard*.cs;../../IslandSteward/Windows/Ui.cs;../../IslandSteward/Windows/IDashboardHost.cs" />
+    <EmbeddedResource Include="../../IslandSteward/Data/*.json" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../images/logo.png" LogicalName="logo.png" />
+    <Reference Include="Dalamud" HintPath="$(DalamudLibPath)Dalamud.dll" Private="false" />
+    <Reference Include="Dalamud.Bindings.ImGui" HintPath="$(DalamudLibPath)Dalamud.Bindings.ImGui.dll" Private="false" />
+    <Reference Include="Dalamud.Bindings.ImPlot" HintPath="$(DalamudLibPath)Dalamud.Bindings.ImPlot.dll" Private="false" />
+    <None Include="$(DalamudLibPath)cimgui.dll" Link="cimgui.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="DalamudLibPath" Value="$(DalamudLibPath)" />
+  </ItemGroup>
+</Project>

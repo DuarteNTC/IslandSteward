@@ -153,6 +153,82 @@ Check("a content animal can wait", FeedingRules.ShouldFeed(20, 2, false), false)
 Check("but not until it starves", FeedingRules.ShouldFeed(12, 2, false), true);
 Check("not in paid care", FeedingRules.ShouldFeed(0, 0, true), false);
 
+// The walk map.
+System.Numerics.Vector3 At(float x, float y, float z) => new(x, y, z);
+Check("a path that ends at the goal is whole", WalkMap.IsWhole([At(0, 0, 0), At(9, 1, 9), At(9, 1.2f, 9)]), true);
+Check("the way to the nearest reachable place is not", WalkMap.IsWhole([At(-268, 55, 136), At(-393, 7, 191), At(-361, 48, 152)]), false);
+Check("a flight starts above the ground", string.Join('|', WalkMap.AfterTakeOff([At(0, 0, 0), At(1, 3, 0), At(50, 20, 0), At(90, 0, 0), At(90, 0, 0)], At(0, 0, 0)).Select(p => p.X)), "50|90|90");
+Check("a very short flight keeps its goal", WalkMap.AfterTakeOff([At(0, 0, 0), At(3, 0, 0), At(3, 0, 0)], At(0, 0, 0)).Count, 1);
+Check("no path is not whole", WalkMap.IsWhole([]), false);
+Check("a new pasture level needs a new walk map", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level - 1, 0, false) }, 1), false);
+Check("a started upgrade does not", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = rank13.Pasture with { Constructing = true, HoursLeft = 4 } }, 1), true);
+
+// Flying: the game's own flag decides, the quest only explains why not.
+Check("flying needs the quest", Flying.Describe(rank13 with { CanFly = false, QuestsDone = [70179, 70286] }).Contains("The Land, Wind, and Sea"), true);
+Check("flying right after the quest", Flying.Describe(rank13 with { CanFly = false, QuestsDone = [70181] }).Contains("come back"), true);
+Check("the game's flag alone does not open flying", (Flying.IsOpen(13, new HashSet<uint> { 70179 }, true), Flying.IsOpen(13, new HashSet<uint> { 70181 }, true), Flying.IsOpen(9, new HashSet<uint> { 70181 }, true)), (false, true, false));
+Check("flying is open", Flying.Describe(rank13 with { CanFly = true }), "Unlocked");
+var blooms = data.Items.First(i => i.Nodes.Contains("Multicolored Isleblooms"));
+bool Blooms(bool fly) => new AgendaPlanner(data, WorkshopData.Load()).CanGather(rank13 with { CanFly = fly, Rank = 20, KeyItems = Enumerable.Range(1, 19).ToHashSet() }, blooms);
+Check("isleblooms only by flying", (Blooms(false), Blooms(true)), (false, true));
+
+// Farming.
+var places = PlaceData.Load();
+foreach (var loop in new[] { Farming.Ground, Farming.Air })
+{
+    Check($"{loop.Name}: 11 different spots that exist", loop.Spots.Distinct().Count(id => places.Nodes.Any(n => n.Id == id)), 11);
+    Check($"{loop.Name}: gives its main item", loop.Spots.Any(id => places.NodeTypes.First(t => t.Name == places.Nodes.First(n => n.Id == id).Type).Items.Contains(loop.Main)), true);
+}
+
+var tools13 = Enumerable.Range(1, 12).ToHashSet();
+Check("ground loop is open at rank 13", Farming.Lacks(Farming.Ground, rank13 with { KeyItems = tools13 }, data), null);
+Check("ground loop needs the shovel", Farming.Lacks(Farming.Ground, rank13 with { KeyItems = [1, 2] }, data), "Needs Islekeep's Shovel");
+Check("ground loop needs rank 5", Farming.Lacks(Farming.Ground, rank13 with { Rank = 4 }, data), "Opens at rank 5");
+Check("quartz loop needs flying", Farming.Lacks(Farming.Air, rank13 with { CanFly = false, QuestsDone = [], KeyItems = tools13 }, data)!.StartsWith("Needs flying"), true);
+Check("quartz loop is open with flying", Farming.Lacks(Farming.Air, rank13 with { CanFly = true, KeyItems = tools13 }, data), null);
+Check("EXP counts on over a new rank", Farming.TotalExp(rank13 with { Rank = 14, Exp = 10 }, data) - Farming.TotalExp(rank13 with { Rank = 13, Exp = data.RankExp[12] - 5 }, data), 15);
+Check("selling keeps what is kept", Farming.ToSell(999, 200, 50), 799);
+Check("selling keeps what is needed", Farming.ToSell(999, 200, 300), 699);
+Check("selling never goes below", Farming.ToSell(100, 200, 0), 0);
+
+// "Do everything" decides on the crafts first and keeps them, while the list of missing things gets shorter.
+var decided = DateTime.SpecifyKind(new DateTime(2026, 12, 26, 23, 0, 0), DateTimeKind.Utc);
+var bare = rank13 with { Stock = [], Workshops = Built(3, 3) };
+var crafter = new AgendaPlanner(data, WorkshopData.Load());
+var firstPlan = crafter.Build(bare, planner.Build(bare), decided, 2)!;
+var lacking = firstPlan.Needs.First(n => n is { Source: SourceKind.Gather, Missing: > 0, Reachable: true });
+Check("the recipes give a list to gather", Chores.ToDo(firstPlan).Any(l => l.StartsWith("To gather") && l.Contains($"{lacking.Missing} {Planner.Short(lacking.Item)}")), true);
+var richer = bare with { Stock = new() { [lacking.Id] = lacking.Need } };
+var kept = crafter.Update(firstPlan, richer, planner.Build(richer), decided);
+Check("the crafts stay the same", ReferenceEquals(kept.Days, firstPlan.Days), true);
+Check("the gathered item is off the list", Chores.MissingToGather(kept).ContainsKey(lacking.Item), false);
+Check("the other items are still on it", Chores.MissingToGather(kept).Count, Chores.MissingToGather(firstPlan).Count - 1);
+Check("nothing changes without new items", Chores.ToDo(crafter.Update(firstPlan, bare, planner.Build(bare), decided)).SequenceEqual(Chores.ToDo(firstPlan)), true);
+Console.WriteLine("  " + string.Join("\n  ", Chores.ToDo(firstPlan)));
+
+// The cards on the Today page.
+Chore Card(ChoreKind kind, IslandSnapshot island, int days = 7) => Chores.Today(island, planner.Build(island), null, days).First(c => c.Kind == kind);
+var tended = rank13 with
+{
+    Animals = [new(9, 30, 2, false, false, false)], Crops = [new(1, 1, 3, 0, false, false)],
+    Granaries = Built(3, 2), GranariesKnown = true, GranaryRuns = [new(1, 7, 0), new(2, 7, 0)], SeafarerCowries = 1045,
+};
+Check("a fed animal is no task", Card(ChoreKind.Animals, tended), new Chore(ChoreKind.Animals, 0, "All happy", "Nothing to collect", "Check on them"));
+Check("a watered sprout is no task", Card(ChoreKind.Crops, tended).Tasks, 0);
+Check("granaries that are out are no task", Card(ChoreKind.Granaries, tended), new Chore(ChoreKind.Granaries, 0, "Out for 7 days", "Paid for the whole time", "Extend"));
+var neglected = tended with
+{
+    Animals = [new(9, 0, 0, true, false, false), new(9, 0, 0, true, true, false)], Crops = [new(0, 0, 3, 0, false, false), new(1, 3, 1, 0, false, false), new(0, 0, 0, 0, true, false)],
+    GranaryRuns = [new(1, 2, 0), new(0, 0, 0)],
+};
+Check("hungry and with leavings are two tasks, paid care is left out", Card(ChoreKind.Animals, neglected), new Chore(ChoreKind.Animals, 2, "1 is hungry", "1 leaving to collect", "Take care of them"));
+Check("ripe, empty and dry are three tasks", Card(ChoreKind.Crops, neglected).Tasks, 3);
+Check("one idle granary, five days for one and seven for the other", Card(ChoreKind.Granaries, neglected), new Chore(ChoreKind.Granaries, 1, "1 waiting", "Sending costs 600", "Send"));
+Check("never more than the player has", Card(ChoreKind.Granaries, neglected with { SeafarerCowries = 130 }).Detail, "Sending costs 100");
+Check("granaries that were not looked at are no task", Card(ChoreKind.Granaries, neglected with { GranariesKnown = false }).Tasks, 0);
+Check("a finished granary needs a click", Card(ChoreKind.Buildings, tended with { Stock = [], Granaries = [new(3, 0, true), new(2, 0, false)] }).Headline, "1 finished");
+Check("a granary under construction tells when it is ready", Card(ChoreKind.Buildings, tended with { Stock = [], Granaries = [new(3, 5, true), new(2, 0, false)] }).Detail, "Next one in about 5 h");
+
 // Exactly enough Coal for one of the goals that need it: only one may be ready.
 var stock = data.Items.ToDictionary(i => i.Id, _ => 999);
 Check("with 999 of everything, all open rank 13 goals are ready", planner.Build(rank13 with { Stock = stock }).Goals.Count(g => g.Rank == 13 && g.Status == GoalStatus.Ready), 4);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -15,28 +16,86 @@ namespace IslandSteward.Automation;
 public sealed partial class Jobs
 {
     private const uint ProduceProducer = 1043465, Sweetfeed = 37612, Apple = 37552;
-    private const int SweetfeedRecipe = 61, ApplesPerCraft = 3, SeedPrice = 2, FullWater = 3, Blossom = 3;
+    /// <summary>The gate of the pasture, given by the user as map coordinates 12.5, 26.8.</summary>
+    private static readonly Vector3 PastureGate = new(-272.1f, 55.2f, 129.3f);
 
-    /// <summary>Everything the plugin can do on the island, one after the other. A part that fails does not stop the rest.</summary>
+    /// <summary>In front of the Creature Comforter, a few steps from the gate.</summary>
+    private static readonly Vector3 PastureYard = new(-268.2f, 55.2f, 136.5f);
+
+    /// <summary>From here every animal is close enough to be seen.</summary>
+    private static readonly Vector3 PastureMiddle = new(-335, 49.5f, 145);
+
+    private const int SweetfeedRecipe = 61, ApplesPerCraft = 3, SeedPrice = 2, FullWater = Chores.FullWater, Blossom = Chores.Blossom;
+
+    /// <summary>
+    /// Everything the plugin can do on the island. It first decides what the workshops will make. The recipes of those crafts then say
+    /// what to plant, send for and gather, and at the end the same crafts go into the agenda.
+    /// </summary>
     public async Task Everything(CancellationToken token)
     {
-        var failed = new List<string>();
-        foreach (var (name, job) in new (string, Func<CancellationToken, Task>)[]
+        var agendaRead = false;
+        try
         {
-            ("Collect leavings", this.CollectLeavings), ("Feed animals", this.FeedAnimals), ("Tend crops", this.TendCrops),
-            ("Finish and upgrade buildings", this.Build), ("Send granaries", this.Granaries), ("Gather what is missing", this.GatherMissing),
-            ("Fill the agenda", this.FillAgenda),
-        })
+            await this.RunAll(token,
+                ("Choose the crafts", Choose), ("Collect leavings", this.CollectLeavings), ("Feed animals", this.FeedAnimals), ("Tend crops", this.TendCrops),
+                ("Send granaries", this.Granaries), ("Gather what is missing", this.GatherMissing), ("Finish and upgrade buildings", this.Build),
+                ("Fill the agenda", Fill));
+        }
+        finally
         {
+            this.chosen = null;
+        }
+
+        async Task Choose(CancellationToken cancel)
+        {
+            JobException? problem = null;
             try
             {
-                runner.Say(name);
+                await this.ReadAgenda(cancel);
+                agendaRead = true;
+            }
+            catch (JobException ex)
+            {
+                problem = ex;
+            }
+
+            this.chosen = await this.ChooseBest(cancel);
+            runner.Say($"Crafts chosen for about {this.chosen.ThisWeek + this.chosen.NextWeek:N0} cowries this week and next.");
+            foreach (var line in Chores.ToDo(this.chosen))
+                runner.Say(line);
+            if (problem != null)
+                throw new JobException("The agenda could not be read, so the crafts were chosen without it. " + problem.Message);
+        }
+
+        async Task Fill(CancellationToken cancel)
+        {
+            // Without having read it, crafts could land on days that are already full.
+            if (!agendaRead)
+                await this.ReadAgenda(cancel);
+            else
+                await this.OpenAgenda(cancel);
+            await this.Schedule(this.chosen ?? await this.ChooseBest(cancel), cancel);
+        }
+    }
+
+    public Task TendAnimals(CancellationToken token) => this.RunAll(token, ("Collect leavings", this.CollectLeavings), ("Feed animals", this.FeedAnimals));
+
+    /// <summary>A part that fails does not stop the rest.</summary>
+    private async Task RunAll(CancellationToken token, params (string Name, Func<CancellationToken, Task> Job)[] jobs)
+    {
+        var failed = new List<string>();
+        for (var i = 0; i < jobs.Length; i++)
+        {
+            var (name, job) = jobs[i];
+            try
+            {
+                runner.Say($"Step {i + 1} of {jobs.Length}: {name}");
                 await job(token);
             }
             catch (JobException ex)
             {
-                failed.Add(name);
-                runner.Say($"{name}: {ex.Message}");
+                failed.Add($"{name}: {ex.Message}");
+                runner.Say(failed[^1]);
                 await Runner.Wait(500, token); // Ends the whole job if the player left the island.
             }
 
@@ -45,13 +104,13 @@ public sealed partial class Jobs
         }
 
         if (failed.Count > 0)
-            throw new JobException("Not everything worked: " + string.Join(", ", failed) + ". The reasons are in the log.");
+            throw new JobException(string.Join("\n", failed));
     }
 
     /// <summary>Gathers what the agenda and the next buildings lack.</summary>
     public async Task GatherMissing(CancellationToken token)
     {
-        var targets = MissingToGather(tracker.Agenda);
+        var targets = Chores.MissingToGather(this.CurrentPlan);
         if (targets.Count == 0)
         {
             runner.Say("Nothing that can be gathered is missing.");
@@ -60,9 +119,6 @@ public sealed partial class Jobs
 
         await this.Gather(targets, token);
     }
-
-    public static Dictionary<string, int> MissingToGather(AgendaPlan? plan) =>
-        plan?.Needs.Where(n => n is { Source: SourceKind.Gather, Reachable: true, Missing: > 0 }).ToDictionary(n => n.Item, n => Math.Min(n.Need, StackSize)) ?? [];
 
     /// <summary>Harvests, sows and waters, in that order.</summary>
     public async Task TendCrops(CancellationToken token)
@@ -81,9 +137,13 @@ public sealed partial class Jobs
         if (GameActions.Plots().Any(p => p.Seed == 0))
         {
             runner.Show("Choosing what to plant");
-            var plan = await tracker.PlanAgendaNow().WaitAsync(token);
-            await Runner.Wait(1, token);
-            await this.Sow(plan?.Plant ?? [], token);
+            if (this.chosen == null)
+            {
+                await tracker.PlanAgendaNow().WaitAsync(token);
+                await Runner.Wait(1, token);
+            }
+
+            await this.Sow(this.CurrentPlan?.Plant ?? [], token);
         }
 
         await this.Water(token);
@@ -107,15 +167,8 @@ public sealed partial class Jobs
 
         await this.SetMode(IslandMode.Feed, token);
         await this.PickItem(Sweetfeed, token);
-        var fed = 0;
-        foreach (var id in hungry)
-        {
-            if (GameActions.Count(Sweetfeed) == 0)
-                break;
-            var before = GameActions.Animals().First(a => a.Entity == id).Food;
-            if (await this.UseOnAnimal(id, "Feeding", () => GameActions.Animals().Any(a => a.Entity == id && a.Food > before), token))
-                fed++;
-        }
+        var fed = await this.VisitAnimals(hungry, "Feeding", id => GameActions.Animals().FirstOrDefault(a => a.Entity == id).Food > FeedingRules.Full - 2,
+            () => GameActions.Count(Sweetfeed) > 0, token);
 
         runner.Say($"Fed {fed} of {hungry.Count} animals.");
         if (fed < hungry.Count)
@@ -160,7 +213,7 @@ public sealed partial class Jobs
     /// <summary>Closes the windows the jobs open. The character cannot walk while one of them is open.</summary>
     private static async Task CloseWindows(CancellationToken token)
     {
-        var talking = GameActions.Callback("MJICraftSchedule", true, 1) | GameActions.Callback("MJIGatheringHouse", true, -1);
+        var talking = GameActions.Callback("MJICraftSchedule", true, 1) | GameActions.Callback("MJIGatheringHouse", true, -1) | GameActions.Callback(ShopWindow, true, 1);
         GameActions.Callback("MJIRecipeNoteBook", true, 1);
 
         // The Taskmaster shows its menu again after the agenda is closed.
@@ -282,53 +335,117 @@ public sealed partial class Jobs
         }
 
         runner.Show($"{what}, plot {plot.Slot + 1}");
-        return await this.Use(() => GameActions.FindNode(plot.LayoutId), done, token);
+        return await this.Use(() => GameActions.FindNode(plot.LayoutId), done, 2.5f, this.Walk, token);
     }
 
-    private async Task<bool> UseOnAnimal(uint id, string what, Func<bool> done, CancellationToken token)
+    /// <summary>Uses the current mode on each animal, always the nearest one next. Returns how many worked.</summary>
+    private async Task<int> VisitAnimals(IEnumerable<uint> ids, string what, Func<uint, bool> done, Func<bool> goOn, CancellationToken token)
     {
-        IGameObject? Find() => Plugin.ObjectTable.FirstOrDefault(o => o.EntityId == id);
-        if (Find() == null)
+        var left = ids.ToHashSet();
+        var worked = 0;
+        var searched = false;
+        await this.EnterPasture(token);
+        while (left.Count > 0 && goOn())
         {
-            await this.GoToNpc(CreatureComforter, token);
-            await Runner.Until(() => Find() != null, 5000, token);
+            // Animals that are far away are not loaded.
+            if (Plugin.ObjectTable.Where(o => left.Contains(o.EntityId)).MinBy(o => Vector3.Distance(o.Position, GameActions.Position)) is not { } animal)
+            {
+                if (searched)
+                    break;
+                searched = true;
+                runner.Show("Looking for your animals");
+                await this.GoInPasture(PastureMiddle, 6, token);
+                await Runner.Until(() => Plugin.ObjectTable.Any(o => left.Contains(o.EntityId)), 1500, token);
+                continue;
+            }
+
+            var id = animal.EntityId;
+            var name = animal.Name.ToString();
+            left.Remove(id);
+            runner.Show($"{what} {name}, {left.Count} more after this");
+            if (await this.Use(() => Plugin.ObjectTable.FirstOrDefault(o => o.EntityId == id), () => done(id), 2.5f + animal.HitboxRadius, this.GoInPasture, token))
+                worked++;
+            else
+                runner.Say($"{what} {name} did not work.");
         }
 
-        if (Find() is not { } animal)
-        {
-            runner.Say("Could not find one of your animals.");
-            return false;
-        }
-
-        var name = animal.Name.ToString();
-        runner.Show($"{what} {name}");
-        if (await this.Use(Find, done, token))
-            return true;
-        runner.Say($"{what} {name} did not work.");
-        return false;
+        if (left.Count > 0 && goOn())
+            runner.Say($"Could not find {left.Count} of your animals.");
+        return worked;
     }
 
-    /// <summary>Walks to something, uses the current mode on it, and waits for the effect. Animals walk around, so it looks again each time.</summary>
-    private async Task<bool> Use(Func<IGameObject?> find, Func<bool> done, CancellationToken token)
+    private async Task EnterPasture(CancellationToken token)
+    {
+        if (InPasture(GameActions.Position))
+            return;
+        runner.Show("Going to the pasture");
+        if (!await mover.GoTo(PastureGate, 3, token) && !(await mover.GoTo(PastureYard, 3, token) && await mover.GoStraight(PastureGate, 1.5f, token)))
+            throw new JobException("There is no way to the gate of the pasture.");
+    }
+
+    /// <summary>Roughly: west of the gate, on the height of the pasture.</summary>
+    private static bool InPasture(Vector3 p) => p is { X: > -403 and < -278, Z: > 112 and < 167, Y: > 43 and < 60 };
+
+    private async Task<bool> GoInPasture(Vector3 target, float range, CancellationToken token)
+    {
+        if (await mover.GoTo(target, range, token, ride: false))
+            return true;
+
+        // If the map still shows the pasture as closed: from the gate on it is open ground.
+        if (!InPasture(target))
+            return false;
+        await this.EnterPasture(token);
+        await this.GetOffMount(token);
+        return await mover.GoStraight(target, range, token);
+    }
+
+    private Task<bool> Walk(Vector3 target, float range, CancellationToken token) => mover.GoTo(target, range, token);
+
+    /// <summary>Goes to something, uses the current mode on it, and waits for the effect. Animals walk around, so it looks again each time.</summary>
+    private async Task<bool> Use(Func<IGameObject?> find, Func<bool> done, float reach, Func<Vector3, float, CancellationToken, Task<bool>> go, CancellationToken token)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
             if (find() is not { } target)
-                return false;
-            await mover.GoTo(target.Position, attempt == 0 ? 2.5f : 1.5f, false, token);
-            await this.GetOffMount(token);
-            await Runner.Until(() => !GameActions.Busy, 5000, token);
-            if (find() is not { } now)
                 return done();
-            GameActions.Interact(now);
-            if (await Runner.Until(done, 5000, token))
+            await go(target.Position, attempt == 0 ? reach : 1.5f, token);
+            await this.GetOffMount(token);
+            await StandStill(token);
+
+            // The game can ignore a click, for example just after walking. So click again soon if nothing starts.
+            for (var click = 0; click < 3 && !done(); click++)
             {
-                await Runner.Until(() => !GameActions.Busy, 3000, token);
-                return true;
+                await Runner.Until(() => !GameActions.Busy, 5000, token);
+                if (find() is not { } now)
+                    return done();
+                var before = GameActions.Conditions();
+                GameActions.Interact(now);
+                if (!await Runner.Until(() => done() || GameActions.Conditions().Except(before).Any(), 900, token))
+                    continue;
+                if (await Runner.Until(done, 5000, token))
+                    break;
             }
+
+            if (!done())
+                continue;
+            await Runner.Until(() => !GameActions.Busy, 3000, token);
+            return true;
         }
 
         return false;
+    }
+
+    private static async Task StandStill(CancellationToken token)
+    {
+        var last = GameActions.Position;
+        await Runner.Until(
+            () =>
+            {
+                var still = Vector3.Distance(last, GameActions.Position) < 0.01f;
+                last = GameActions.Position;
+                return still;
+            },
+            600, token);
     }
 
     private async Task SetMode(IslandMode mode, CancellationToken token)
@@ -339,13 +456,14 @@ public sealed partial class Jobs
             await Runner.Until(() => !GameActions.Busy, 5000, token);
             if (attempt == 5)
                 await this.GetOffMount(token);
-            if (GameActions.FindInMenu(m => m.Icon == icon) is { } index)
-                GameActions.Callback("ContextIconMenu", true, 0, index, icon, 0u, null);
+            var index = GameActions.FindInMenu(m => m.Icon == icon);
+            if (index is { } line)
+                GameActions.Callback("ContextIconMenu", true, 0, line, icon, 0u, null);
             else if (GameActions.IsWindowReady("ContextIconMenu"))
                 GameActions.Callback("ContextIconMenu", true, -1);
             else
                 GameActions.Callback("MJIHud", true, 11, null);
-            await Runner.Until(() => GameActions.Mode == (uint)mode, 600, token);
+            await Runner.Until(() => GameActions.Mode == (uint)mode || (index == null && GameActions.FindInMenu(m => m.Icon == icon) != null), 600, token);
         }
 
         if (GameActions.Mode != (uint)mode)
@@ -358,13 +476,14 @@ public sealed partial class Jobs
         for (var attempt = 0; attempt < 8 && GameActions.ModeItem != item; attempt++)
         {
             await Runner.Until(() => !GameActions.Busy, 5000, token);
-            if (GameActions.FindInMenu(m => m.Item == item) is { } index)
-                GameActions.Callback("ContextIconMenu", true, 0, index, GameActions.Menu()[index].Icon, 0u, null);
+            var index = GameActions.FindInMenu(m => m.Item == item);
+            if (index is { } line)
+                GameActions.Callback("ContextIconMenu", true, 0, line, GameActions.Menu()[line].Icon, 0u, null);
             else if (GameActions.IsWindowReady("ContextIconMenu"))
                 GameActions.Callback("ContextIconMenu", true, -1);
             else
                 GameActions.Callback("MJIHud", true, 12);
-            await Runner.Until(() => GameActions.ModeItem == item, 600, token);
+            await Runner.Until(() => GameActions.ModeItem == item || (index == null && GameActions.FindInMenu(m => m.Item == item) != null), 600, token);
         }
 
         if (GameActions.ModeItem != item)

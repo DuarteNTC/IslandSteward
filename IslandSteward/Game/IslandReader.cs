@@ -51,6 +51,7 @@ public static unsafe class IslandReader
                 keyItems.Add(key);
         }
 
+        var questsDone = Quests.All.Select(q => q.Id).Append(Quests.GrowingLight).Where(QuestManager.IsQuestComplete).ToHashSet();
         return new IslandSnapshot
         {
             TakenAt = DateTime.Now,
@@ -71,10 +72,11 @@ public static unsafe class IslandReader
             Crops = ReadCrops(manager->FarmState, manager->GetFarmSlotCount()),
             Animals = ReadAnimals(manager->PastureHandler),
             KeyItems = keyItems,
-            QuestsDone = Quests.All.Select(q => q.Id).Append(Quests.GrowingLight).Where(QuestManager.IsQuestComplete).ToHashSet(),
+            QuestsDone = questsDone,
             QuestsAccepted = Quests.All.Select(q => q.Id).Where(id => quests->IsQuestAccepted(id)).ToHashSet(),
             LockedItems = lockedItems,
             Stock = stock,
+            CanFly = Flying.IsOpen(state.CurrentRank, questsDone, GameActions.CanFly),
             SeafarerCowries = inventory->GetInventoryItemCount(SeafarerCowrie),
             LockedTools = data.Tools.Where(t => !manager->IsRecipeUnlocked((ushort)t.Recipe)).Select(t => t.Key).ToHashSet(),
             Week = WorkshopReader.Read(week),

@@ -73,6 +73,16 @@ public sealed class AgendaPlanner(IslandData data, WorkshopData workshops)
             this.ChoosePlants(context, result.Days), granaries, notes);
     }
 
+    /// <summary>Keeps the crafts of a plan, and works out again what they lack and what to plant for them, from the island as it is now.</summary>
+    public AgendaPlan Update(AgendaPlan plan, IslandSnapshot s, Plan goals, DateTime utcNow)
+    {
+        var season = WorkshopData.SeasonNumber(utcNow);
+        var hours = (utcNow - WorkshopData.SeasonStart(season)).TotalHours;
+        var c = new Context(s, s.Week, season, (int)(hours / 24), (int)(hours % 24), [], this.Reserved(goals, s));
+        var days = plan.Days.Where(d => d.Start.AddDays(1) > utcNow).ToList();
+        return plan with { Needs = this.Needs(c, days, plan.Granaries), Plant = this.ChoosePlants(c, days) };
+    }
+
     /// <summary>What may be used for new crafts: the stock, minus building goals and crafts that are already scheduled.</summary>
     public Dictionary<string, int> FreeMaterials(IslandSnapshot s, Plan plan, DateTime utcNow)
     {
@@ -254,10 +264,10 @@ public sealed class AgendaPlanner(IslandData data, WorkshopData workshops)
         return Math.Max(0, amount - Math.Max(0, c.Reserved.GetValueOrDefault(name) - c.Stock(data, name)));
     }
 
-    /// <summary>True for items the automatic gatherer can reach: tool owned, not under water, no flying, no closed cave.</summary>
+    /// <summary>True for items the automatic gatherer can reach: tool owned, not under water, flying only when it is open, no closed cave.</summary>
     public bool CanGather(IslandSnapshot s, ItemInfo item)
     {
-        if (item.Nodes.Count == 0 || item.Rank > s.Rank || item.Nodes.All(n => n is "Coral Formation" or "Large Shell" or "Seaweed Tangle" or "Multicolored Isleblooms"))
+        if (item.Nodes.Count == 0 || item.Rank > s.Rank || item.Nodes.All(n => n is "Coral Formation" or "Large Shell" or "Seaweed Tangle" || (n == "Multicolored Isleblooms" && !s.CanFly)))
             return false;
         if (item.Cave && s.VisionRow <= (item.Rank < 15 ? 34 : 41) && s.LockedItems.Contains(item.Row))
             return false;

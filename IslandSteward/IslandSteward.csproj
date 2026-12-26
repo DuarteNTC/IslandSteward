@@ -2,7 +2,7 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
     <!-- The release tag must match this version: 0.1.0.0 is released with tag v0.1.0.0 -->
-    <Version>0.4.0.0</Version>
+    <Version>0.6.0.0</Version>
 
     <!-- Plugin manifest. DalamudPackager turns these into IslandSteward.json at build time. -->
     <Name>Island Steward</Name>
@@ -17,10 +17,13 @@ Commands:
     <RepoUrl>https://github.com/YOUR-GITHUB-NAME/IslandSteward</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/YOUR-GITHUB-NAME/IslandSteward/main/images/icon.png</IconUrl>
     <Tags>utility</Tags>
-    <Changelog>Plans the best workshop agenda, gathers what is missing, collects leavings, sends granaries and fills the agenda.</Changelog>
+    <Changelog>"Do everything" now chooses the workshop crafts first and then gets what they need. New page to farm EXP on the ground or by flying, or to farm the items you pick.</Changelog>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Data/*.json" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../images/logo.png" LogicalName="logo.png" />
+    <!-- Dalamud shows this one in the plugin list while the plugin is a dev plugin. -->
+    <Content Include="../images/icon.png" Link="images/icon.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

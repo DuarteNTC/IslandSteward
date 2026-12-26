@@ -58,7 +58,7 @@ public sealed class Plugin : IDalamudPlugin
         this.Tracker = new IslandTracker();
         var navmesh = new Navmesh();
         this.Runner = new Runner(navmesh);
-        this.Jobs = new Jobs(this.Runner, new Mover(navmesh, this.Runner, this.Configuration), this.Tracker, PlaceData.Load(), this.Configuration);
+        this.Jobs = new Jobs(this.Runner, new Mover(navmesh, this.Runner, this.Configuration, () => this.Tracker.WalkMapKey, () => this.Tracker.Snapshot is { CanFly: true }), this.Tracker, PlaceData.Load(), this.Configuration);
         this.Recorder = new Recorder();
         this.Tracker.Arrived += this.OnArrived;
 
@@ -88,6 +88,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw -= this.windowSystem.Draw;
         CommandManager.RemoveHandler(CommandName);
         this.windowSystem.RemoveAllWindows();
+        this.mainWindow.Dispose();
     }
 
     private void OnArrived()

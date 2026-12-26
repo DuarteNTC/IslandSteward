@@ -1,0 +1,356 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility.Raii;
+using IslandSteward.Game;
+using IslandSteward.Planning;
+
+namespace IslandSteward.Windows;
+
+/// <summary>The pages behind the Today page.</summary>
+public sealed partial class Dashboard
+{
+    private static readonly string[] Roman = ["-", "I", "II", "III", "IV", "V"];
+    private static readonly string[] Moods = ["Hostile", "Unhappy", "Content", "Chipper", "Gleeful"];
+
+    private void DrawWorkshops()
+    {
+        Ui.Title("Workshops");
+        this.DrawWeek();
+        if (host.Agenda is not { } plan)
+            return;
+
+        var season = plan.Days[0].Season;
+        foreach (var days in plan.Days.GroupBy(d => d.Season))
+        {
+            Ui.Panel("hours" + (days.Key - season), () =>
+            {
+                Ui.Heading(days.Key == season ? "This week, hour by hour" : "Next week, hour by hour");
+                this.DrawAgendaTable([.. days]);
+            });
+        }
+
+        using (ImRaii.Disabled(host.Calculating))
+        {
+            if (ImGui.Button(host.Calculating ? "Calculating..." : "Calculate again"))
+                host.Recalculate();
+        }
+    }
+
+    private void DrawAgendaTable(List<PlannedDay> days)
+    {
+        var count = days.Max(d => d.Workshops.Count);
+        using var table = ImRaii.Table("agenda", count + 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+        if (!table)
+            return;
+
+        ImGui.TableSetupColumn("Day", ImGuiTableColumnFlags.WidthFixed, 74 * Ui.Scale);
+        for (var w = 0; w < count; w++)
+            ImGui.TableSetupColumn($"Workshop {w + 1}", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Cowries", ImGuiTableColumnFlags.WidthFixed, 62 * Ui.Scale);
+        ImGui.TableHeadersRow();
+        foreach (var day in days)
+        {
+            ImGui.TableNextColumn();
+            ImGui.Text(day.Start.ToLocalTime().ToString("ddd d MMM", English));
+            if (day.Existing)
+                Ui.Note("In agenda", Ui.Good);
+            for (var w = 0; w < count; w++)
+            {
+                ImGui.TableNextColumn();
+                if (day.Rest)
+                    ImGui.TextDisabled(w == 0 ? "Rest day" : string.Empty);
+                else
+                    ImGui.TextWrapped(string.Join("\n", day.Workshops[w].Select(s => $"{day.Start.AddHours(s.Hour).ToLocalTime():HH:mm}  {host.Workshops.Crafts[s.Craft - 1].Name}")));
+            }
+
+            ImGui.TableNextColumn();
+            ImGui.Text(day.Rest ? "-" : $"{day.Value:N0}");
+        }
+    }
+
+    private void DrawShopping()
+    {
+        Ui.Title("Shopping list");
+        this.DrawMissing(true);
+        if (host.Agenda is { } plan && plan.Needs.Any(n => n.Missing > 0))
+            Ui.Panel("needs", () => this.DrawNeeds(plan));
+        Ui.Panel("materials", () =>
+        {
+            Ui.Heading("Everything for your goals up to rank 20");
+            Ui.Note("Items the workshops will use are not subtracted here.");
+            this.DrawMaterials();
+        });
+    }
+
+    private void DrawNeeds(AgendaPlan plan)
+    {
+        Ui.Heading("Item by item");
+        using var table = ImRaii.Table("needs", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+        if (!table)
+            return;
+        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1);
+        ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, 62 * Ui.Scale);
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+        ImGui.TableSetupColumn("Needed", ImGuiTableColumnFlags.WidthFixed, 80 * Ui.Scale);
+        ImGui.TableHeadersRow();
+        foreach (var need in plan.Needs.Where(n => n.Missing > 0))
+        {
+            ImGui.TableNextColumn();
+            this.ItemIcon(need.Id);
+            ImGui.TextWrapped(need.Item);
+            ImGui.TableNextColumn();
+            ImGui.TextColored(Ui.Accent, $"{need.Missing}");
+            ImGui.TableNextColumn();
+            ImGui.TextWrapped(this.Source(need));
+            ImGui.TableNextColumn();
+            ImGui.Text(need.By == DateTime.MaxValue ? "Building" : need.By.ToLocalTime().ToString("ddd d MMM", English));
+        }
+    }
+
+    private string Source(AgendaNeed need) => need.Source switch
+    {
+        SourceKind.Animal => "Your animals",
+        SourceKind.Crop => "Cropland",
+        SourceKind.Granary => "Granary: " + host.Data.Expeditions.FirstOrDefault(e => e.Rare == need.Item)?.Name,
+        _ when !need.Reachable => "Gathering, not reachable yet",
+        _ => "Gathering: " + string.Join(", ", host.Data.Item(need.Item).Nodes),
+    };
+
+    private void DrawMaterials()
+    {
+        using var table = ImRaii.Table("materials", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+        if (!table)
+            return;
+        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1);
+        ImGui.TableSetupColumn("Have / need", ImGuiTableColumnFlags.WidthFixed, 92 * Ui.Scale);
+        ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, 62 * Ui.Scale);
+        ImGui.TableSetupColumn("Rank", ImGuiTableColumnFlags.WidthFixed, 42 * Ui.Scale);
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 1.3f);
+        ImGui.TableHeadersRow();
+        foreach (var m in this.Plan.Materials)
+        {
+            ImGui.TableNextColumn();
+            this.ItemIcon(m.Item.Id);
+            ImGui.TextWrapped(m.Item.Name);
+            ImGui.TableNextColumn();
+            ImGui.Text($"{m.Have} / {m.Need}");
+            ImGui.TableNextColumn();
+            ImGui.TextColored(m.Missing > 0 ? Ui.Accent : Ui.Good, m.Missing > 0 ? $"{m.Missing}" : "Done");
+            ImGui.TableNextColumn();
+            ImGui.Text($"{m.FirstRank}");
+            ImGui.TableNextColumn();
+            ImGui.TextWrapped(m.Source);
+        }
+    }
+
+    private void DrawGoals()
+    {
+        var s = this.Snapshot;
+        Ui.Title(s.Rank < Planner.MaxRank ? $"Rank {s.Rank}, about {this.Plan.Forecast.Sum(f => f.Days):0} days to rank {Planner.MaxRank}" : "You reached the highest rank");
+        Ui.Note($"Vision: {this.Plan.Vision}. {this.Plan.Objective}");
+        if (this.Plan.Advice.Count > 0)
+        {
+            Ui.Panel("advice", () =>
+            {
+                Ui.Heading("What helps most now");
+                foreach (var line in this.Plan.Advice)
+                {
+                    ImGui.Bullet();
+                    ImGui.SameLine();
+                    ImGui.TextWrapped(line);
+                }
+            });
+        }
+
+        this.DrawYourself();
+        foreach (var rank in this.Plan.Goals.GroupBy(g => g.Rank))
+        {
+            var open = rank.Count(g => g.Status != GoalStatus.Done);
+            if (open == 0 && !host.ShowDoneGoals)
+                continue;
+            var exp = rank.Where(g => g.Status != GoalStatus.Done).Sum(g => g.Exp);
+            if (ImGui.CollapsingHeader($"Rank {rank.Key}: {(open == 0 ? "done" : $"{open} left, {exp:N0} EXP")}###rank{rank.Key}", rank.Key <= s.Rank ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None))
+                this.DrawGoalTable($"goals{rank.Key}", rank.Where(g => host.ShowDoneGoals || g.Status != GoalStatus.Done));
+        }
+
+        if (ImGui.CollapsingHeader("How long each rank takes"))
+            this.DrawExp();
+        var showDone = host.ShowDoneGoals;
+        if (ImGui.Checkbox("Show finished goals", ref showDone))
+            host.ShowDoneGoals = showDone;
+    }
+
+    private static (string Text, Vector4 Color) Describe(GoalStatus status) => status switch
+    {
+        GoalStatus.Confirm => ("Finished", Ui.Good),
+        GoalStatus.Ready => ("Ready", Ui.Good),
+        GoalStatus.NeedMaterials => ("Missing items", Ui.Accent),
+        GoalStatus.Blocked => ("Waiting", Ui.Warn),
+        GoalStatus.InProgress => ("Building", Ui.Warn),
+        GoalStatus.Done => ("Done", Ui.Muted),
+        _ => ("Later", Ui.Muted),
+    };
+
+    private void DrawGoalTable(string id, IEnumerable<Goal> goals)
+    {
+        using var table = ImRaii.Table(id, 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+        if (!table)
+            return;
+
+        ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, 96 * Ui.Scale);
+        ImGui.TableSetupColumn("Goal", ImGuiTableColumnFlags.WidthStretch, 1);
+        ImGui.TableSetupColumn("EXP", ImGuiTableColumnFlags.WidthFixed, 52 * Ui.Scale);
+        ImGui.TableSetupColumn("What to do", ImGuiTableColumnFlags.WidthStretch, 1.3f);
+        foreach (var goal in goals)
+        {
+            var (text, color) = Describe(goal.Status);
+            ImGui.TableNextColumn();
+            ImGui.TextColored(color, text);
+            ImGui.TableNextColumn();
+            ImGui.TextWrapped(goal.Name);
+            if (goal.Materials.Count > 0 && ImGui.IsItemHovered())
+                this.DrawMaterialTooltip(goal);
+            ImGui.TableNextColumn();
+            ImGui.Text(goal.Exp > 0 ? $"{goal.Exp:N0}" : "-");
+            ImGui.TableNextColumn();
+            ImGui.TextWrapped(goal.Note);
+        }
+    }
+
+    private void DrawMaterialTooltip(Goal goal)
+    {
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Ui.Size(12, 10));
+        using var tooltip = ImRaii.Tooltip();
+        foreach (var (name, count) in goal.Materials)
+        {
+            var item = host.Data.Item(name);
+            this.ItemIcon(item.Id);
+            ImGui.Text($"{this.Snapshot.Stock.GetValueOrDefault(item.Id)} / {count} {name}");
+        }
+
+        if (goal.Hours > 0)
+            ImGui.Text($"Takes about {goal.Hours} h to build");
+    }
+
+    private void DrawExp()
+    {
+        Ui.Note($"With workshops running 5 days a week (about {this.Plan.DailyWorkshopExp:N0} EXP a day), crops and animals tended every day (up to {this.Plan.DailyCareExp:N0} more), and every goal done.");
+        using var table = ImRaii.Table("exp", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+        if (!table)
+            return;
+        ImGui.TableSetupColumn("Rank");
+        ImGui.TableSetupColumn("EXP left");
+        ImGui.TableSetupColumn("From goals");
+        ImGui.TableSetupColumn("Days");
+        ImGui.TableHeadersRow();
+        foreach (var f in this.Plan.Forecast)
+        {
+            ImGui.TableNextColumn();
+            ImGui.Text($"{f.Rank} to {f.Rank + 1}");
+            ImGui.TableNextColumn();
+            ImGui.Text($"{f.ExpLeft:N0}");
+            ImGui.TableNextColumn();
+            ImGui.Text($"{f.GoalExp:N0}");
+            ImGui.TableNextColumn();
+            ImGui.Text($"{f.Days:0.#}");
+        }
+    }
+
+    private void DrawIsland()
+    {
+        var s = this.Snapshot;
+        Ui.Title("My island");
+        Ui.Panel("buildings", () =>
+        {
+            Ui.Heading("Buildings");
+            using var table = ImRaii.Table("buildings", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+            if (!table)
+                return;
+            Line("Flying", Flying.Describe(s));
+            Line("Cozy cabin", $"Level {Roman[Math.Clamp(s.Cabin, 0, 5)]}");
+            for (var i = 0; i < s.Workshops.Count; i++)
+                Line($"Workshop {i + 1}", Building(s.Workshops[i]));
+            for (var i = 0; i < s.Granaries.Count; i++)
+                Line($"Granary {i + 1}", Building(s.Granaries[i]) + this.Expedition(i));
+            Line("Cropland", Building(s.Cropland));
+            Line("Pasture", Building(s.Pasture));
+            for (var i = 0; i < s.Landmarks.Count; i++)
+            {
+                var l = s.Landmarks[i];
+                Line($"Landmark {i + 1}", l.Id == 0 ? "Empty" : (host.Data.Landmarks.FirstOrDefault(x => x.Id == l.Id)?.Name ?? "Unknown") + Construction(l.HoursLeft, l.Constructing));
+            }
+        });
+        Ui.Panel("animals", () =>
+        {
+            Ui.Heading($"Animals ({s.Animals.Count})");
+            using var table = ImRaii.Table("animals", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+            if (!table)
+                return;
+            foreach (var a in s.Animals)
+            {
+                Line(host.Data.Animals.GetValueOrDefault(a.Type, "Unknown"), (a.Mood < Moods.Length ? Moods[a.Mood] : "Unknown mood") +
+                    (a.Food == 0 ? ", starving" : $", food for {a.Food} h") + (a.LeavingsReady ? ", leavings ready" : string.Empty) + Care(a.Cared, a.CareHalted, 0));
+            }
+        });
+        Ui.Panel("crops", () =>
+        {
+            Ui.Heading($"Crops ({s.Crops.Count(c => c.Type != 0)} of {s.Crops.Count} plots used)");
+            using var table = ImRaii.Table("crops", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+            if (!table)
+                return;
+            foreach (var group in s.Crops.Where(c => c.Type != 0).GroupBy(c => c))
+            {
+                var c = group.Key;
+                Line($"{group.Count()} x {host.Data.Crops.GetValueOrDefault(c.Type, "Unknown")}", $"Growth stage {c.Growth}, " + (c.Water >= Chores.FullWater ? "watered" : "needs water") + Care(c.Cared, c.CareHalted, c.Yield));
+            }
+
+            if (s.Crops.Any(c => c.Type == 0))
+                Line($"{s.Crops.Count(c => c.Type == 0)} empty plots", "Ready to plant");
+        });
+
+        static void Line(string name, string text)
+        {
+            ImGui.TableNextColumn();
+            ImGui.TextWrapped(name);
+            ImGui.TableNextColumn();
+            Ui.Note(text);
+        }
+    }
+
+    private static string Building(BuildingState b) => b.Level == 0 ? "Not built" : $"Level {Roman[Math.Clamp(b.Level, 0, 5)]}{Construction(b.HoursLeft, b.Constructing)}";
+
+    private static string Construction(int hours, bool constructing) =>
+        !constructing ? string.Empty : hours == 0 ? ", finished, click its sign" : $", ready in {hours} h";
+
+    private static string Care(bool cared, bool halted, int stored) =>
+        !cared ? string.Empty : (halted ? ", paid care stopped" : ", paid care") + (stored > 0 ? $", {stored} stored" : string.Empty);
+
+    private string Expedition(int i)
+    {
+        var s = this.Snapshot;
+        if (s.Granaries[i].Level == 0 || i >= s.GranaryRuns.Count)
+            return string.Empty;
+        if (!s.GranariesKnown)
+            return ", expedition not checked yet";
+        var run = s.GranaryRuns[i];
+        return run.DaysLeft == 0 ? ", waiting for you"
+            : $", {host.Data.Expeditions.FirstOrDefault(e => e.Id == run.Expedition)?.Name} for {run.DaysLeft} more {(run.DaysLeft == 1 ? "day" : "days")}, {run.RareWaiting} rare items to collect";
+    }
+
+    private void DrawHistory()
+    {
+        Ui.Title("History");
+        Ui.Note("What the plugin did, the newest first.");
+        Ui.Panel("log", () =>
+        {
+            if (host.Log.Count == 0)
+                Ui.Note("Nothing yet.");
+            for (var i = host.Log.Count - 1; i >= 0; i--)
+                ImGui.TextWrapped(host.Log[i]);
+        });
+    }
+}

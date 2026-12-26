@@ -64,6 +64,9 @@ public sealed class IslandTracker : IDisposable
         this.planning?.Cancel();
     }
 
+    /// <summary>What vnavmesh's map of the island depends on.</summary>
+    public string WalkMapKey => this.Snapshot is { } s ? WalkMap.KeyOf(s, this.character) : string.Empty;
+
     /// <summary>Reads the island at once instead of at the next second.</summary>
     public void ReadNow() => this.Refresh(DateTime.UtcNow);
 

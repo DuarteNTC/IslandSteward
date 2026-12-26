@@ -26,12 +26,24 @@ public static unsafe class GameActions
     public static bool Busy => Plugin.Condition.Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51, ConditionFlag.Casting, ConditionFlag.OccupiedInQuestEvent,
         ConditionFlag.OccupiedInEvent, ConditionFlag.Occupied, ConditionFlag.Occupied33, ConditionFlag.Mounting71, ConditionFlag.OccupiedInCutSceneEvent);
 
+    /// <summary>Everything the character is doing, to notice that something started.</summary>
+    public static ConditionFlag[] Conditions() => [.. Enum.GetValues<ConditionFlag>().Distinct().Where(f => Plugin.Condition[f])];
+
     /// <summary>The mode menu lists Capture last, so its icons are in another order than the mode numbers.</summary>
     public static uint IconOf(IslandMode mode) => 82041u + (mode switch { IslandMode.Capture => 8u, >= IslandMode.Feed => (uint)mode - 1, _ => (uint)mode });
 
     public static bool Mounted => Plugin.Condition[ConditionFlag.Mounted];
 
     public static bool Flying => Plugin.Condition[ConditionFlag.InFlight];
+
+    /// <summary>The game's flag for flying in this zone, set while the zone loads. On the island it can be set before flying is unlocked, see Planning.Flying.</summary>
+    public static unsafe bool CanFly => PlayerState.Instance()->CanFly;
+
+    /// <summary>The game's full check for right now: it also needs a mount that is able to fly.</summary>
+    public static bool CanTakeOff => Control.CanFly;
+
+    /// <summary>The reason behind CanTakeOff, for the log.</summary>
+    public static string FlightStatus => Control.GetFlightAllowedStatus().ToString();
 
     public static Vector3 Position => Plugin.ObjectTable.LocalPlayer?.Position ?? throw new InvalidOperationException("No character");
 
@@ -265,6 +277,55 @@ public static unsafe class GameActions
         var result = default(AtkValue);
         var confirm = new AtkValue { Type = AtkValueType.Int, Int = 0 };
         ((AtkModuleInterface.AtkEventInterface*)agent)->ReceiveEvent(&result, &confirm, 1, 5);
+    }
+
+    // Export shop
+
+    public static bool ShopReady => AgentMJIDisposeShop.Instance() is var agent && agent != null && agent->Data != null
+        && agent->Data->InitializationState == 3 && agent->Data->DataInitialized;
+
+    /// <summary>Exports items the way the shop's own bulk export does. Returns a message if that is not possible, and then nothing is sold.</summary>
+    public static string? Export(IReadOnlyDictionary<uint, int> items)
+    {
+        if (!ShopReady)
+            return "The export shop was closed.";
+        var agent = AgentMJIDisposeShop.Instance();
+        var data = agent->Data;
+        var rows = new List<(uint Row, int Count)>();
+        long seafarer = data->CurrencyCounts[0], islander = data->CurrencyCounts[1];
+        for (var i = 0; i < data->Items.LongCount; i++)
+        {
+            ref var item = ref data->Items[i];
+            if (!items.TryGetValue(item.ItemId, out var count))
+                continue;
+            if (count > Count(item.ItemId))
+                return "There are fewer items than expected.";
+            rows.Add((item.ShopItemRowId, count));
+            if (item.UseIslanderCowries)
+                islander += (long)item.CowriesPerItem * count;
+            else
+                seafarer += (long)item.CowriesPerItem * count;
+        }
+
+        if (rows.Count != items.Count)
+            return "The export shop does not take one of the items.";
+        if (seafarer > data->CurrencyStackSizes[0] || islander > data->CurrencyStackSizes[1])
+            return "You have too many cowries to sell more. Spend some first.";
+
+        // The number of items, a limit the game only uses for its own check, then the shop row and count of each item.
+        var values = stackalloc AtkValue[2 + (rows.Count * 2)];
+        values[0] = new AtkValue { Type = AtkValueType.UInt, Int = rows.Count };
+        values[1] = new AtkValue { Type = AtkValueType.UInt };
+        for (var i = 0; i < rows.Count; i++)
+        {
+            values[2 + (i * 2)] = new AtkValue { Type = AtkValueType.UInt, UInt = rows[i].Row };
+            values[3 + (i * 2)] = new AtkValue { Type = AtkValueType.UInt, Int = rows[i].Count };
+        }
+
+        var result = default(AtkValue);
+        var listener = *(AtkModuleInterface.AtkEventInterface**)((nint)agent + 0x18);
+        listener->ReceiveEvent(&result, values, (uint)(2 + (rows.Count * 2)), 0);
+        return null;
     }
 
     // Granary

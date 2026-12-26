@@ -1,5 +1,6 @@
 using System;
 using Dalamud.Configuration;
+using IslandSteward.Planning;
 
 namespace IslandSteward;
 
@@ -24,6 +25,11 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>Let the plugin pick next week's rest days when it fills the agenda.</summary>
     public bool ChooseRestDays { get; set; } = true;
+
+    public FarmSettings Farm { get; set; } = new();
+
+    /// <summary>State of the island for which vnavmesh's map was made, see WalkMap.KeyOf.</summary>
+    public string MapMadeFor { get; set; } = string.Empty;
 
     // Measured while moving, in yalms per second and seconds. Used to decide when Isle Return is quicker.
     public float MountSpeed { get; set; } = 9;
