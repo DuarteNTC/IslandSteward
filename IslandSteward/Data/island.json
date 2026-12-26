@@ -1,0 +1,2090 @@
+{
+ "RankExp": [
+  3000,
+  6000,
+  9500,
+  13500,
+  18000,
+  23000,
+  28500,
+  34500,
+  41000,
+  42000,
+  43500,
+  44000,
+  45500,
+  47500,
+  65000,
+  65500,
+  66000,
+  70000,
+  100000
+ ],
+ "Items": [
+  {
+   "Row": 0,
+   "Id": 37551,
+   "Name": "Island Palm Leaf",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Palm Tree"
+   ]
+  },
+  {
+   "Row": 1,
+   "Id": 37552,
+   "Name": "Island Apple",
+   "Rank": 1,
+   "Tool": "Islekeep's Stone Hatchet",
+   "Cave": false,
+   "Nodes": [
+    "Island Apple Tree"
+   ]
+  },
+  {
+   "Row": 2,
+   "Id": 37553,
+   "Name": "Island Branch",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Tualong Tree"
+   ]
+  },
+  {
+   "Row": 3,
+   "Id": 37554,
+   "Name": "Island Stone",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Bluish Rock",
+    "Composite Rock",
+    "Crystal-banded Rock",
+    "Quartz Formation",
+    "Rough Black Rock",
+    "Smooth White Rock",
+    "Speckled Rock",
+    "Stalagmite",
+    "Yellowish Rock"
+   ]
+  },
+  {
+   "Row": 4,
+   "Id": 37555,
+   "Name": "Island Clam",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Large Shell"
+   ]
+  },
+  {
+   "Row": 5,
+   "Id": 37556,
+   "Name": "Island Laver",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Seaweed Tangle"
+   ]
+  },
+  {
+   "Row": 6,
+   "Id": 37557,
+   "Name": "Island Coral",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Coral Formation"
+   ]
+  },
+  {
+   "Row": 7,
+   "Id": 37558,
+   "Name": "Islewort",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Agave Plant",
+    "Cotton Plant",
+    "Wild Parsnip",
+    "Wild Popoto"
+   ]
+  },
+  {
+   "Row": 8,
+   "Id": 37559,
+   "Name": "Island Sand",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Mound of Dirt",
+    "Submerged Sand"
+   ]
+  },
+  {
+   "Row": 9,
+   "Id": 37560,
+   "Name": "Island Log",
+   "Rank": 1,
+   "Tool": "Islekeep's Stone Hatchet",
+   "Cave": false,
+   "Nodes": [
+    "Mahogany Tree",
+    "Tualong Tree"
+   ]
+  },
+  {
+   "Row": 10,
+   "Id": 37561,
+   "Name": "Island Palm Log",
+   "Rank": 1,
+   "Tool": "Islekeep's Stone Hatchet",
+   "Cave": false,
+   "Nodes": [
+    "Palm Tree"
+   ]
+  },
+  {
+   "Row": 11,
+   "Id": 37562,
+   "Name": "Island Vine",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Island Apple Tree",
+    "Sugarcane"
+   ]
+  },
+  {
+   "Row": 12,
+   "Id": 37563,
+   "Name": "Island Sap",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Mahogany Tree"
+   ]
+  },
+  {
+   "Row": 13,
+   "Id": 37564,
+   "Name": "Island Copper Ore",
+   "Rank": 3,
+   "Tool": "Islekeep's Stone Hammer",
+   "Cave": false,
+   "Nodes": [
+    "Bluish Rock"
+   ]
+  },
+  {
+   "Row": 14,
+   "Id": 37565,
+   "Name": "Island Limestone",
+   "Rank": 3,
+   "Tool": "Islekeep's Stone Hammer",
+   "Cave": false,
+   "Nodes": [
+    "Smooth White Rock"
+   ]
+  },
+  {
+   "Row": 15,
+   "Id": 37566,
+   "Name": "Island Rock Salt",
+   "Rank": 3,
+   "Tool": "Islekeep's Stone Hammer",
+   "Cave": false,
+   "Nodes": [
+    "Crystal-banded Rock"
+   ]
+  },
+  {
+   "Row": 16,
+   "Id": 37567,
+   "Name": "Island Sugarcane",
+   "Rank": 6,
+   "Tool": "Islekeep's Copper Scythe",
+   "Cave": false,
+   "Nodes": [
+    "Sugarcane"
+   ]
+  },
+  {
+   "Row": 17,
+   "Id": 37568,
+   "Name": "Island Cotton Boll",
+   "Rank": 6,
+   "Tool": "Islekeep's Copper Scythe",
+   "Cave": false,
+   "Nodes": [
+    "Cotton Plant"
+   ]
+  },
+  {
+   "Row": 18,
+   "Id": 37569,
+   "Name": "Island Hemp",
+   "Rank": 6,
+   "Tool": "Islekeep's Copper Scythe",
+   "Cave": false,
+   "Nodes": [
+    "Agave Plant"
+   ]
+  },
+  {
+   "Row": 19,
+   "Id": 37570,
+   "Name": "Island Clay",
+   "Rank": 5,
+   "Tool": "Islekeep's Shovel",
+   "Cave": false,
+   "Nodes": [
+    "Mound of Dirt"
+   ]
+  },
+  {
+   "Row": 20,
+   "Id": 37571,
+   "Name": "Island Tinsand",
+   "Rank": 5,
+   "Tool": "Islekeep's Shovel",
+   "Cave": false,
+   "Nodes": [
+    "Submerged Sand"
+   ]
+  },
+  {
+   "Row": 21,
+   "Id": 37572,
+   "Name": "Island Iron Ore",
+   "Rank": 8,
+   "Tool": "Islekeep's Bronze Beakaxe",
+   "Cave": false,
+   "Nodes": [
+    "Rough Black Rock"
+   ]
+  },
+  {
+   "Row": 22,
+   "Id": 37573,
+   "Name": "Island Quartz",
+   "Rank": 8,
+   "Tool": "Islekeep's Bronze Beakaxe",
+   "Cave": false,
+   "Nodes": [
+    "Quartz Formation"
+   ]
+  },
+  {
+   "Row": 23,
+   "Id": 37574,
+   "Name": "Island Leucogranite",
+   "Rank": 8,
+   "Tool": "Islekeep's Bronze Beakaxe",
+   "Cave": false,
+   "Nodes": [
+    "Speckled Rock"
+   ]
+  },
+  {
+   "Row": 24,
+   "Id": 37575,
+   "Name": "Islefish",
+   "Rank": 7,
+   "Tool": "Islekeep's Bronze Gig",
+   "Cave": false,
+   "Nodes": [
+    "Large Shell"
+   ]
+  },
+  {
+   "Row": 25,
+   "Id": 37576,
+   "Name": "Island Squid",
+   "Rank": 7,
+   "Tool": "Islekeep's Bronze Gig",
+   "Cave": false,
+   "Nodes": [
+    "Seaweed Tangle"
+   ]
+  },
+  {
+   "Row": 26,
+   "Id": 37577,
+   "Name": "Island Jellyfish",
+   "Rank": 7,
+   "Tool": "Islekeep's Bronze Gig",
+   "Cave": false,
+   "Nodes": [
+    "Coral Formation"
+   ]
+  },
+  {
+   "Row": 27,
+   "Id": 37578,
+   "Name": "Island Alyssum",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 28,
+   "Id": 37579,
+   "Name": "Raw Island Garnet",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 29,
+   "Id": 37580,
+   "Name": "Island Spruce Log",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 30,
+   "Id": 37581,
+   "Name": "Island Hammerhead",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 31,
+   "Id": 37582,
+   "Name": "Island Silver Ore",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 32,
+   "Id": 37583,
+   "Name": "Island Popoto Set",
+   "Rank": 5,
+   "Tool": "Islekeep's Shovel",
+   "Cave": false,
+   "Nodes": [
+    "Wild Popoto"
+   ]
+  },
+  {
+   "Row": 33,
+   "Id": 37584,
+   "Name": "Island Cabbage Seeds",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Partially Consumed Cabbage"
+   ]
+  },
+  {
+   "Row": 34,
+   "Id": 37585,
+   "Name": "Isleberry Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 35,
+   "Id": 37586,
+   "Name": "Island Pumpkin Seeds",
+   "Rank": 1,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Lightly Gnawed Pumpkin"
+   ]
+  },
+  {
+   "Row": 36,
+   "Id": 37587,
+   "Name": "Island Onion Set",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 37,
+   "Id": 37588,
+   "Name": "Island Tomato Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 38,
+   "Id": 37589,
+   "Name": "Island Wheat Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 39,
+   "Id": 37590,
+   "Name": "Island Corn Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 40,
+   "Id": 37591,
+   "Name": "Island Parsnip Seeds",
+   "Rank": 5,
+   "Tool": "Islekeep's Shovel",
+   "Cave": false,
+   "Nodes": [
+    "Wild Parsnip"
+   ]
+  },
+  {
+   "Row": 41,
+   "Id": 37592,
+   "Name": "Island Radish Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 42,
+   "Id": 37593,
+   "Name": "Island Popoto",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 43,
+   "Id": 37594,
+   "Name": "Island Cabbage",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 44,
+   "Id": 37595,
+   "Name": "Isleberry",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 45,
+   "Id": 37596,
+   "Name": "Island Pumpkin",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 46,
+   "Id": 37597,
+   "Name": "Island Onion",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 47,
+   "Id": 37598,
+   "Name": "Island Tomato",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 48,
+   "Id": 37599,
+   "Name": "Island Wheat",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 49,
+   "Id": 37600,
+   "Name": "Island Corn",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 50,
+   "Id": 37601,
+   "Name": "Island Parsnip",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 51,
+   "Id": 37602,
+   "Name": "Island Radish",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 52,
+   "Id": 37603,
+   "Name": "Sanctuary Fleece",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 53,
+   "Id": 37604,
+   "Name": "Sanctuary Claw",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 54,
+   "Id": 37605,
+   "Name": "Sanctuary Fur",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 55,
+   "Id": 37606,
+   "Name": "Sanctuary Feather",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 56,
+   "Id": 37607,
+   "Name": "Sanctuary Egg",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 57,
+   "Id": 37608,
+   "Name": "Sanctuary Carapace",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 58,
+   "Id": 37609,
+   "Name": "Sanctuary Fang",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 59,
+   "Id": 37610,
+   "Name": "Sanctuary Horn",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 60,
+   "Id": 37611,
+   "Name": "Sanctuary Milk",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 61,
+   "Id": 37612,
+   "Name": "Island Sweetfeed",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 62,
+   "Id": 37613,
+   "Name": "Island Greenfeed",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 63,
+   "Id": 37614,
+   "Name": "Premium Island Greenfeed",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 64,
+   "Id": 37615,
+   "Name": "Makeshift Net",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 65,
+   "Id": 37616,
+   "Name": "Makeshift Restraint",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 66,
+   "Id": 37617,
+   "Name": "Makeshift Soporific",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 67,
+   "Id": 39224,
+   "Name": "Island Resin",
+   "Rank": 9,
+   "Tool": "Islekeep's Iron Hatchet",
+   "Cave": false,
+   "Nodes": [
+    "Tualong Tree"
+   ]
+  },
+  {
+   "Row": 68,
+   "Id": 39225,
+   "Name": "Island Coconut",
+   "Rank": 9,
+   "Tool": "Islekeep's Iron Hatchet",
+   "Cave": false,
+   "Nodes": [
+    "Palm Tree"
+   ]
+  },
+  {
+   "Row": 69,
+   "Id": 39226,
+   "Name": "Island Beehive Chip",
+   "Rank": 9,
+   "Tool": "Islekeep's Iron Hatchet",
+   "Cave": false,
+   "Nodes": [
+    "Island Apple Tree"
+   ]
+  },
+  {
+   "Row": 70,
+   "Id": 39227,
+   "Name": "Island Wood Opal",
+   "Rank": 9,
+   "Tool": "Islekeep's Iron Hatchet",
+   "Cave": false,
+   "Nodes": [
+    "Mahogany Tree"
+   ]
+  },
+  {
+   "Row": 71,
+   "Id": 39228,
+   "Name": "Multicolored Isleblooms",
+   "Rank": 10,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": [
+    "Multicolored Isleblooms"
+   ]
+  },
+  {
+   "Row": 72,
+   "Id": 39229,
+   "Name": "Island Paprika Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 73,
+   "Id": 39230,
+   "Name": "Island Leek Set",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 74,
+   "Id": 39231,
+   "Name": "Island Paprika",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 75,
+   "Id": 39232,
+   "Name": "Island Leek",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 76,
+   "Id": 39887,
+   "Name": "Island Coal",
+   "Rank": 12,
+   "Tool": "Islekeep's Stone Hammer",
+   "Cave": true,
+   "Nodes": [
+    "Composite Rock"
+   ]
+  },
+  {
+   "Row": 77,
+   "Id": 39888,
+   "Name": "Island Shale",
+   "Rank": 13,
+   "Tool": "Islekeep's Steel Hammer",
+   "Cave": true,
+   "Nodes": [
+    "Composite Rock"
+   ]
+  },
+  {
+   "Row": 78,
+   "Id": 39889,
+   "Name": "Island Glimshroom",
+   "Rank": 12,
+   "Tool": null,
+   "Cave": true,
+   "Nodes": [
+    "Glowing Fungus"
+   ]
+  },
+  {
+   "Row": 79,
+   "Id": 39890,
+   "Name": "Island Marble",
+   "Rank": 13,
+   "Tool": "Islekeep's Steel Hammer",
+   "Cave": false,
+   "Nodes": [
+    "Smooth White Rock"
+   ]
+  },
+  {
+   "Row": 80,
+   "Id": 39891,
+   "Name": "Island Mythril Ore",
+   "Rank": 13,
+   "Tool": "Islekeep's Steel Hammer",
+   "Cave": false,
+   "Nodes": [
+    "Bluish Rock"
+   ]
+  },
+  {
+   "Row": 81,
+   "Id": 39892,
+   "Name": "Island Effervescent Water",
+   "Rank": 12,
+   "Tool": "Islekeep's Stone Hammer",
+   "Cave": true,
+   "Nodes": [
+    "Stalagmite"
+   ]
+  },
+  {
+   "Row": 82,
+   "Id": 39893,
+   "Name": "Island Spectrine",
+   "Rank": 13,
+   "Tool": "Islekeep's Steel Hammer",
+   "Cave": true,
+   "Nodes": [
+    "Stalagmite"
+   ]
+  },
+  {
+   "Row": 83,
+   "Id": 39894,
+   "Name": "Island Cave Shrimp",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 84,
+   "Id": 39895,
+   "Name": "Island Runner Bean Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 85,
+   "Id": 39896,
+   "Name": "Island Beet Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 86,
+   "Id": 39897,
+   "Name": "Island Eggplant Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 87,
+   "Id": 39898,
+   "Name": "Island Zucchini Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 88,
+   "Id": 39899,
+   "Name": "Island Runner Beans",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 89,
+   "Id": 39900,
+   "Name": "Island Beet",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 90,
+   "Id": 39901,
+   "Name": "Island Eggplant",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 91,
+   "Id": 39902,
+   "Name": "Island Zucchini",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 92,
+   "Id": 41630,
+   "Name": "Island Durium Sand",
+   "Rank": 17,
+   "Tool": "Islekeep's Mythril Pickaxe",
+   "Cave": false,
+   "Nodes": [
+    "Rough Black Rock"
+   ]
+  },
+  {
+   "Row": 93,
+   "Id": 41631,
+   "Name": "Island Yellow Copper Ore",
+   "Rank": 15,
+   "Tool": "Islekeep's Bronze Beakaxe",
+   "Cave": true,
+   "Nodes": [
+    "Yellowish Rock"
+   ]
+  },
+  {
+   "Row": 94,
+   "Id": 41632,
+   "Name": "Island Gold Ore",
+   "Rank": 17,
+   "Tool": "Islekeep's Mythril Pickaxe",
+   "Cave": true,
+   "Nodes": [
+    "Yellowish Rock"
+   ]
+  },
+  {
+   "Row": 95,
+   "Id": 41633,
+   "Name": "Island Hawk's Eye Sand",
+   "Rank": 15,
+   "Tool": null,
+   "Cave": true,
+   "Nodes": [
+    "Island Crystal Cluster"
+   ]
+  },
+  {
+   "Row": 96,
+   "Id": 41634,
+   "Name": "Island Crystal Formation",
+   "Rank": 17,
+   "Tool": "Islekeep's Chisel",
+   "Cave": true,
+   "Nodes": [
+    "Island Crystal Cluster"
+   ]
+  },
+  {
+   "Row": 97,
+   "Id": 41639,
+   "Name": "Island Watermelon Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 98,
+   "Id": 41640,
+   "Name": "Island Sweet Popoto Set",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 99,
+   "Id": 41641,
+   "Name": "Island Broccoli Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 100,
+   "Id": 41642,
+   "Name": "Island Buffalo Bean Seeds",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 101,
+   "Id": 41635,
+   "Name": "Island Watermelon",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 102,
+   "Id": 41636,
+   "Name": "Island Sweet Popoto",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 103,
+   "Id": 41637,
+   "Name": "Island Broccoli",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 104,
+   "Id": 41638,
+   "Name": "Island Buffalo Beans",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 105,
+   "Id": 41643,
+   "Name": "Flawless Net",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 106,
+   "Id": 41644,
+   "Name": "Flawless Restraint",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 107,
+   "Id": 41645,
+   "Name": "Flawless Soporific",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  },
+  {
+   "Row": 108,
+   "Id": 41668,
+   "Name": "Felicitous Token",
+   "Rank": 0,
+   "Tool": null,
+   "Cave": false,
+   "Nodes": []
+  }
+ ],
+ "Tools": [
+  {
+   "Key": 1,
+   "Recipe": 0,
+   "Id": 37679,
+   "Name": "Islekeep's Stone Hatchet",
+   "Rank": 1,
+   "Exp": 300,
+   "Materials": {
+    "Island Branch": 2,
+    "Island Stone": 2,
+    "Island Palm Leaf": 3
+   }
+  },
+  {
+   "Key": 2,
+   "Recipe": 1,
+   "Id": 37680,
+   "Name": "Islekeep's Stone Hammer",
+   "Rank": 3,
+   "Exp": 570,
+   "Materials": {
+    "Island Stone": 3,
+    "Island Log": 2,
+    "Island Vine": 4
+   }
+  },
+  {
+   "Key": 3,
+   "Recipe": 2,
+   "Id": 37681,
+   "Name": "Islekeep's Shovel",
+   "Rank": 5,
+   "Exp": 720,
+   "Materials": {
+    "Island Log": 3,
+    "Island Vine": 3,
+    "Island Copper Ore": 4
+   }
+  },
+  {
+   "Key": 4,
+   "Recipe": 3,
+   "Id": 37682,
+   "Name": "Islekeep's Copper Scythe",
+   "Rank": 6,
+   "Exp": 920,
+   "Materials": {
+    "Island Log": 3,
+    "Island Clay": 3,
+    "Island Copper Ore": 4
+   }
+  },
+  {
+   "Key": 5,
+   "Recipe": 4,
+   "Id": 37683,
+   "Name": "Islekeep's Bronze Gig",
+   "Rank": 7,
+   "Exp": 997,
+   "Materials": {
+    "Island Log": 3,
+    "Island Copper Ore": 3,
+    "Island Tinsand": 3,
+    "Island Hemp": 3
+   }
+  },
+  {
+   "Key": 6,
+   "Recipe": 5,
+   "Id": 37684,
+   "Name": "Islekeep's Bronze Beakaxe",
+   "Rank": 8,
+   "Exp": 1035,
+   "Materials": {
+    "Island Log": 3,
+    "Island Copper Ore": 4,
+    "Island Tinsand": 4,
+    "Island Cotton Boll": 3
+   }
+  },
+  {
+   "Key": 7,
+   "Recipe": 6,
+   "Id": 37685,
+   "Name": "Mammet-sized Cropworker's Tools",
+   "Rank": 7,
+   "Exp": 997,
+   "Materials": {
+    "Island Palm Log": 6,
+    "Island Copper Ore": 6,
+    "Island Tinsand": 6,
+    "Island Hemp": 6
+   }
+  },
+  {
+   "Key": 8,
+   "Recipe": 7,
+   "Id": 37686,
+   "Name": "Mammet-sized Pastureworker's Tools",
+   "Rank": 7,
+   "Exp": 997,
+   "Materials": {
+    "Island Log": 6,
+    "Island Copper Ore": 6,
+    "Island Tinsand": 6,
+    "Island Palm Leaf": 6
+   }
+  },
+  {
+   "Key": 9,
+   "Recipe": 14,
+   "Id": 37687,
+   "Name": "Basic Mammet-sized Builder's Tools",
+   "Rank": 4,
+   "Exp": 675,
+   "Materials": {
+    "Island Palm Log": 10,
+    "Island Vine": 10,
+    "Island Copper Ore": 10,
+    "Island Limestone": 10
+   }
+  },
+  {
+   "Key": 10,
+   "Recipe": 15,
+   "Id": 37688,
+   "Name": "Better Mammet-sized Builder's Tools",
+   "Rank": 5,
+   "Exp": 720,
+   "Materials": {
+    "Island Clay": 10,
+    "Island Tinsand": 10,
+    "Island Palm Log": 10,
+    "Island Copper Ore": 10,
+    "Island Limestone": 10
+   }
+  },
+  {
+   "Key": 11,
+   "Recipe": 16,
+   "Id": 37689,
+   "Name": "Best Mammet-sized Builder's Tools",
+   "Rank": 7,
+   "Exp": 997,
+   "Materials": {
+    "Island Cotton Boll": 10,
+    "Island Hemp": 10,
+    "Island Clay": 10,
+    "Island Tinsand": 10,
+    "Island Log": 10
+   }
+  },
+  {
+   "Key": 12,
+   "Recipe": 17,
+   "Id": 37690,
+   "Name": "Bestest Mammet-sized Builder's Tools",
+   "Rank": 9,
+   "Exp": 1230,
+   "Materials": {
+    "Island Iron Ore": 10,
+    "Island Quartz": 10,
+    "Island Leucogranite": 10,
+    "Island Hemp": 10,
+    "Island Clay": 10
+   }
+  },
+  {
+   "Key": 13,
+   "Recipe": 18,
+   "Id": 39233,
+   "Name": "Islekeep's Iron Hatchet",
+   "Rank": 9,
+   "Exp": 2180,
+   "Materials": {
+    "Island Log": 3,
+    "Island Iron Ore": 2,
+    "Island Quartz": 3
+   }
+  },
+  {
+   "Key": 15,
+   "Recipe": 19,
+   "Id": 39904,
+   "Name": "Mammet-sized Spelunking Tools",
+   "Rank": 12,
+   "Exp": 3080,
+   "Materials": {
+    "Island Palm Log": 10,
+    "Island Iron Ore": 10,
+    "Island Quartz": 10,
+    "Island Resin": 10,
+    "Island Wood Opal": 10
+   }
+  },
+  {
+   "Key": 14,
+   "Recipe": 20,
+   "Id": 39903,
+   "Name": "Islekeep's Steel Hammer",
+   "Rank": 13,
+   "Exp": 3185,
+   "Materials": {
+    "Island Log": 3,
+    "Island Iron Ore": 3,
+    "Island Wood Opal": 3,
+    "Island Coal": 4
+   }
+  },
+  {
+   "Key": 16,
+   "Recipe": 21,
+   "Id": 39905,
+   "Name": "Bestestest Mammet-sized Builder's Tools",
+   "Rank": 15,
+   "Exp": 4225,
+   "Materials": {
+    "Island Log": 10,
+    "Island Coal": 10,
+    "Island Marble": 10,
+    "Island Mythril Ore": 10,
+    "Island Spectrine": 10
+   }
+  },
+  {
+   "Key": 19,
+   "Recipe": 22,
+   "Id": 41648,
+   "Name": "Splendiferous Mammet-sized Spelunking Tools",
+   "Rank": 15,
+   "Exp": 9170,
+   "Materials": {
+    "Island Palm Log": 10,
+    "Island Resin": 10,
+    "Island Wood Opal": 10,
+    "Island Marble": 10,
+    "Island Mythril Ore": 10
+   }
+  },
+  {
+   "Key": 17,
+   "Recipe": 23,
+   "Id": 41646,
+   "Name": "Islekeep's Mythril Pickaxe",
+   "Rank": 17,
+   "Exp": 9240,
+   "Materials": {
+    "Island Iron Ore": 3,
+    "Island Resin": 3,
+    "Island Mythril Ore": 4,
+    "Island Hawk's Eye Sand": 3
+   }
+  },
+  {
+   "Key": 18,
+   "Recipe": 24,
+   "Id": 41647,
+   "Name": "Islekeep's Chisel",
+   "Rank": 17,
+   "Exp": 9240,
+   "Materials": {
+    "Island Coal": 3,
+    "Island Durium Sand": 3,
+    "Island Gold Ore": 4,
+    "Island Hawk's Eye Sand": 3
+   }
+  }
+ ],
+ "Buildings": [
+  {
+   "Type": "Cabin",
+   "Level": 1,
+   "Name": "Cozy Cabin I",
+   "Rank": 1,
+   "Hours": 0,
+   "FastRank": 0,
+   "FastHours": 0,
+   "Exp": 750,
+   "Materials": {
+    "Island Palm Log": 10,
+    "Island Palm Leaf": 10,
+    "Island Vine": 5,
+    "Island Stone": 5,
+    "Island Sand": 5
+   }
+  },
+  {
+   "Type": "Cabin",
+   "Level": 2,
+   "Name": "Cozy Cabin II",
+   "Rank": 4,
+   "Hours": 0,
+   "FastRank": 0,
+   "FastHours": 0,
+   "Exp": 1755,
+   "Materials": {
+    "Island Palm Log": 15,
+    "Island Vine": 10,
+    "Island Limestone": 10,
+    "Island Palm Leaf": 5,
+    "Island Copper Ore": 5
+   }
+  },
+  {
+   "Type": "Cabin",
+   "Level": 3,
+   "Name": "Cozy Cabin III",
+   "Rank": 7,
+   "Hours": 0,
+   "FastRank": 0,
+   "FastHours": 0,
+   "Exp": 2565,
+   "Materials": {
+    "Island Log": 15,
+    "Island Limestone": 10,
+    "Island Cotton Boll": 10,
+    "Island Hemp": 10,
+    "Island Clay": 5
+   }
+  },
+  {
+   "Type": "Cabin",
+   "Level": 4,
+   "Name": "Cozy Cabin IV",
+   "Rank": 13,
+   "Hours": 0,
+   "FastRank": 0,
+   "FastHours": 0,
+   "Exp": 5225,
+   "Materials": {
+    "Island Palm Log": 15,
+    "Island Iron Ore": 15,
+    "Island Coal": 10,
+    "Island Spectrine": 10,
+    "Islewort": 10
+   }
+  },
+  {
+   "Type": "Cabin",
+   "Level": 5,
+   "Name": "Cozy Cabin V",
+   "Rank": 17,
+   "Hours": 0,
+   "FastRank": 0,
+   "FastHours": 0,
+   "Exp": 13200,
+   "Materials": {
+    "Island Crystal Formation": 15,
+    "Island Yellow Copper Ore": 15,
+    "Island Mythril Ore": 15,
+    "Island Clay": 15,
+    "Island Leucogranite": 10
+   }
+  },
+  {
+   "Type": "Workshop",
+   "Level": 1,
+   "Name": "Workshop I",
+   "Rank": 3,
+   "Hours": 3,
+   "FastRank": 6,
+   "FastHours": 2,
+   "Exp": 1425,
+   "Materials": {
+    "Island Log": 10,
+    "Island Palm Leaf": 10,
+    "Island Limestone": 10,
+    "Island Vine": 5,
+    "Island Sand": 5
+   }
+  },
+  {
+   "Type": "Workshop",
+   "Level": 2,
+   "Name": "Workshop II",
+   "Rank": 6,
+   "Hours": 7,
+   "FastRank": 8,
+   "FastHours": 2,
+   "Exp": 2300,
+   "Materials": {
+    "Island Log": 15,
+    "Island Limestone": 15,
+    "Island Hemp": 10,
+    "Island Clay": 5,
+    "Island Copper Ore": 5
+   }
+  },
+  {
+   "Type": "Workshop",
+   "Level": 3,
+   "Name": "Workshop III",
+   "Rank": 8,
+   "Hours": 12,
+   "FastRank": 14,
+   "FastHours": 2,
+   "Exp": 2760,
+   "Materials": {
+    "Island Iron Ore": 15,
+    "Island Leucogranite": 15,
+    "Island Log": 10,
+    "Island Hemp": 10,
+    "Raw Island Garnet": 3
+   }
+  },
+  {
+   "Type": "Workshop",
+   "Level": 4,
+   "Name": "Workshop IV",
+   "Rank": 14,
+   "Hours": 12,
+   "FastRank": 19,
+   "FastHours": 2,
+   "Exp": 5225,
+   "Materials": {
+    "Island Marble": 15,
+    "Island Coal": 15,
+    "Island Iron Ore": 10,
+    "Island Log": 10,
+    "Island Spectrine": 10
+   }
+  },
+  {
+   "Type": "Workshop",
+   "Level": 5,
+   "Name": "Workshop V",
+   "Rank": 19,
+   "Hours": 12,
+   "FastRank": 0,
+   "FastHours": 0,
+   "Exp": 12000,
+   "Materials": {
+    "Island Crystal Formation": 15,
+    "Island Yellow Copper Ore": 15,
+    "Island Mythril Ore": 10,
+    "Island Clay": 10,
+    "Raw Island Garnet": 5
+   }
+  },
+  {
+   "Type": "Granary",
+   "Level": 1,
+   "Name": "Granary I",
+   "Rank": 5,
+   "Hours": 3,
+   "FastRank": 6,
+   "FastHours": 2,
+   "Exp": 1425,
+   "Materials": {
+    "Island Palm Log": 10,
+    "Island Log": 10,
+    "Island Clay": 10,
+    "Island Copper Ore": 10,
+    "Island Vine": 5
+   }
+  },
+  {
+   "Type": "Granary",
+   "Level": 2,
+   "Name": "Granary II",
+   "Rank": 6,
+   "Hours": 7,
+   "FastRank": 8,
+   "FastHours": 2,
+   "Exp": 2300,
+   "Materials": {
+    "Island Palm Log": 15,
+    "Island Log": 15,
+    "Island Hemp": 10,
+    "Island Clay": 5,
+    "Island Tinsand": 5
+   }
+  },
+  {
+   "Type": "Granary",
+   "Level": 3,
+   "Name": "Granary III",
+   "Rank": 8,
+   "Hours": 12,
+   "FastRank": 13,
+   "FastHours": 2,
+   "Exp": 2760,
+   "Materials": {
+    "Island Log": 15,
+    "Island Iron Ore": 15,
+    "Island Leucogranite": 10,
+    "Island Clay": 10,
+    "Island Spruce Log": 3
+   }
+  },
+  {
+   "Type": "Granary",
+   "Level": 4,
+   "Name": "Granary IV",
+   "Rank": 13,
+   "Hours": 12,
+   "FastRank": 18,
+   "FastHours": 2,
+   "Exp": 4090,
+   "Materials": {
+    "Island Palm Log": 15,
+    "Island Coal": 15,
+    "Island Mythril Ore": 10,
+    "Island Marble": 10,
+    "Island Spectrine": 10
+   }
+  },
+  {
+   "Type": "Granary",
+   "Level": 5,
+   "Name": "Granary V",
+   "Rank": 18,
+   "Hours": 12,
+   "FastRank": 0,
+   "FastHours": 0,
+   "Exp": 8400,
+   "Materials": {
+    "Island Crystal Formation": 15,
+    "Island Yellow Copper Ore": 15,
+    "Island Leucogranite": 10,
+    "Island Clay": 10,
+    "Island Spruce Log": 5
+   }
+  }
+ ],
+ "Landmarks": [
+  {
+   "Id": 1,
+   "Name": "Quixotic Windmill",
+   "Rank": 4,
+   "NeedsPermit": false,
+   "Materials": {
+    "Island Log": 15,
+    "Island Limestone": 15,
+    "Island Palm Log": 10,
+    "Island Vine": 5,
+    "Island Copper Ore": 5
+   }
+  },
+  {
+   "Id": 2,
+   "Name": "Towering Tree Fort",
+   "Rank": 4,
+   "NeedsPermit": false,
+   "Materials": {
+    "Island Palm Log": 15,
+    "Island Log": 15,
+    "Island Limestone": 10,
+    "Islewort": 5,
+    "Island Vine": 5
+   }
+  },
+  {
+   "Id": 3,
+   "Name": "Boiling Bathhouse",
+   "Rank": 5,
+   "NeedsPermit": false,
+   "Materials": {
+    "Island Log": 15,
+    "Island Limestone": 15,
+    "Island Clay": 10,
+    "Island Palm Leaf": 10,
+    "Island Clam": 3
+   }
+  },
+  {
+   "Id": 4,
+   "Name": "Lominsan Lighthouse",
+   "Rank": 9,
+   "NeedsPermit": false,
+   "Materials": {
+    "Island Leucogranite": 20,
+    "Island Hemp": 10,
+    "Island Log": 10,
+    "Island Clay": 10,
+    "Island Silver Ore": 3
+   }
+  },
+  {
+   "Id": 5,
+   "Name": "Water Otter Fountain",
+   "Rank": 9,
+   "NeedsPermit": true,
+   "Materials": {
+    "Island Leucogranite": 15,
+    "Island Limestone": 15,
+    "Island Clay": 10,
+    "Islewort": 10,
+    "Island Alyssum": 3
+   }
+  },
+  {
+   "Id": 6,
+   "Name": "Gamboling Garden",
+   "Rank": 12,
+   "NeedsPermit": false,
+   "Materials": {
+    "Island Log": 20,
+    "Multicolored Isleblooms": 10,
+    "Island Leucogranite": 10,
+    "Island Vine": 10,
+    "Island Alyssum": 5
+   }
+  },
+  {
+   "Id": 7,
+   "Name": "Uncharted Course",
+   "Rank": 15,
+   "NeedsPermit": true,
+   "Materials": {
+    "Island Palm Log": 20,
+    "Island Iron Ore": 10,
+    "Island Cotton Boll": 10,
+    "Island Vine": 10,
+    "Island Cave Shrimp": 5
+   }
+  },
+  {
+   "Id": 8,
+   "Name": "Quaint Clock Tower",
+   "Rank": 15,
+   "NeedsPermit": false,
+   "Materials": {
+    "Island Mythril Ore": 15,
+    "Island Leucogranite": 15,
+    "Island Wood Opal": 10,
+    "Island Log": 10,
+    "Island Silver Ore": 5
+   }
+  },
+  {
+   "Id": 9,
+   "Name": "Aetherial Arbor",
+   "Rank": 19,
+   "NeedsPermit": true,
+   "Materials": {
+    "Island Log": 15,
+    "Island Leucogranite": 15,
+    "Island Crystal Formation": 10,
+    "Island Vine": 10,
+    "Island Alyssum": 5
+   }
+  },
+  {
+   "Id": 10,
+   "Name": "Sanctuary Sanctuary",
+   "Rank": 19,
+   "NeedsPermit": false,
+   "Materials": {
+    "Island Marble": 15,
+    "Island Crystal Formation": 15,
+    "Island Leucogranite": 10,
+    "Island Spectrine": 10,
+    "Island Silver Ore": 5
+   }
+  }
+ ],
+ "Expeditions": [
+  {
+   "Id": 0,
+   "Name": "Meandering Meadows",
+   "Rare": "Island Alyssum"
+  },
+  {
+   "Id": 1,
+   "Name": "Fatal Falls",
+   "Rare": "Raw Island Garnet"
+  },
+  {
+   "Id": 2,
+   "Name": "Wild Woods",
+   "Rare": "Island Spruce Log"
+  },
+  {
+   "Id": 3,
+   "Name": "Bending Beaches",
+   "Rare": "Island Hammerhead"
+  },
+  {
+   "Id": 4,
+   "Name": "Mossy Mountains",
+   "Rare": "Island Silver Ore"
+  },
+  {
+   "Id": 5,
+   "Name": "Crumbling Caverns",
+   "Rare": "Island Cave Shrimp"
+  }
+ ],
+ "VisionSteps": [
+  {
+   "Row": 1,
+   "Vision": "The Coziest of Cabins",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 2,
+   "Vision": "The Coziest of Cabins",
+   "Objective": "Speak with the felicitous furball again."
+  },
+  {
+   "Row": 3,
+   "Vision": "The Coziest of Cabins",
+   "Objective": "With the Gather mode enabled, collect the necessary materials and report back to the felicitous furball."
+  },
+  {
+   "Row": 4,
+   "Vision": "The Coziest of Cabins",
+   "Objective": "Craft an islekeep's stone hatchet and report back to the felicitous furball."
+  },
+  {
+   "Row": 5,
+   "Vision": "The Coziest of Cabins",
+   "Objective": "Construct the cozy cabin after collecting the requisite materials."
+  },
+  {
+   "Row": 6,
+   "Vision": "The Coziest of Cabins",
+   "Objective": "Report to the felicitous furball."
+  },
+  {
+   "Row": 7,
+   "Vision": "Top Crops",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 8,
+   "Vision": "Top Crops",
+   "Objective": "Request the produce producer to till the earth."
+  },
+  {
+   "Row": 9,
+   "Vision": "Top Crops",
+   "Objective": "Speak with the produce producer."
+  },
+  {
+   "Row": 10,
+   "Vision": "Top Crops",
+   "Objective": "With the Sow mode enabled, plant seeds in the cropland."
+  },
+  {
+   "Row": 11,
+   "Vision": "Top Crops",
+   "Objective": "With the Water mode enabled, water the seeds you sowed."
+  },
+  {
+   "Row": 12,
+   "Vision": "Top Crops",
+   "Objective": "Report to the produce producer."
+  },
+  {
+   "Row": 13,
+   "Vision": "Adorable Animals",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 14,
+   "Vision": "Adorable Animals",
+   "Objective": "Request the creature comforter to build a pasture."
+  },
+  {
+   "Row": 15,
+   "Vision": "Adorable Animals",
+   "Objective": "Speak with the creature comforter."
+  },
+  {
+   "Row": 16,
+   "Vision": "Adorable Animals",
+   "Objective": "With the Capture mode enabled, capture a wild animal."
+  },
+  {
+   "Row": 17,
+   "Vision": "Adorable Animals",
+   "Objective": "Speak with the creature comforter."
+  },
+  {
+   "Row": 18,
+   "Vision": "Adorable Animals",
+   "Objective": "With the Feed mode enabled, feed an animal in the pasture."
+  },
+  {
+   "Row": 19,
+   "Vision": "Adorable Animals",
+   "Objective": "Report to the creature comforter."
+  },
+  {
+   "Row": 20,
+   "Vision": "A Workshop of Wonders",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 21,
+   "Vision": "A Workshop of Wonders",
+   "Objective": "Request the pathological pathfinder mk. I to level the ground."
+  },
+  {
+   "Row": 22,
+   "Vision": "A Workshop of Wonders",
+   "Objective": "Speak with the pathological pathfinder mk. I."
+  },
+  {
+   "Row": 23,
+   "Vision": "A Workshop of Wonders",
+   "Objective": "Craft an islekeep's stone hammer after collecting the requisite materials."
+  },
+  {
+   "Row": 24,
+   "Vision": "A Workshop of Wonders",
+   "Objective": "Construct a workshop after collecting the requisite materials."
+  },
+  {
+   "Row": 25,
+   "Vision": "A Workshop of Wonders",
+   "Objective": "Report to the pathological pathfinder mk. I."
+  },
+  {
+   "Row": 26,
+   "Vision": "The Perfect Paradise",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 27,
+   "Vision": "The Perfect Paradise",
+   "Objective": "Create the hideaway of your dreams."
+  },
+  {
+   "Row": 28,
+   "Vision": "Passionate Pioneering",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 29,
+   "Vision": "Passionate Pioneering",
+   "Objective": "Continue to develop your hideaway."
+  },
+  {
+   "Row": 30,
+   "Vision": "Delightful Discovery",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 31,
+   "Vision": "Delightful Discovery",
+   "Objective": "Investigate the mossy mountains."
+  },
+  {
+   "Row": 32,
+   "Vision": "Delightful Discovery",
+   "Objective": "Report back to the felicitous furball."
+  },
+  {
+   "Row": 33,
+   "Vision": "Delightful Discovery",
+   "Objective": "Speak with the determined digger."
+  },
+  {
+   "Row": 34,
+   "Vision": "Delightful Discovery",
+   "Objective": "Craft a set of mammet-sized spelunking tools and report back to the determined digger."
+  },
+  {
+   "Row": 35,
+   "Vision": "The Land of Luxury",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 36,
+   "Vision": "The Land of Luxury",
+   "Objective": "Enrich your island experience."
+  },
+  {
+   "Row": 37,
+   "Vision": "A Subterranean Investigation",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 38,
+   "Vision": "A Subterranean Investigation",
+   "Objective": "Speak with the determined digger."
+  },
+  {
+   "Row": 39,
+   "Vision": "A Subterranean Investigation",
+   "Objective": "Investigate the mountain hollow."
+  },
+  {
+   "Row": 40,
+   "Vision": "A Subterranean Investigation",
+   "Objective": "Report to the determined digger."
+  },
+  {
+   "Row": 41,
+   "Vision": "A Subterranean Investigation",
+   "Objective": "Craft a set of splendiferous mammet-sized spelunking tools and report back to the determined digger."
+  },
+  {
+   "Row": 42,
+   "Vision": "An Idyllic Island",
+   "Objective": "Speak with the felicitous furball."
+  },
+  {
+   "Row": 43,
+   "Vision": "An Idyllic Island",
+   "Objective": "Cultivate your hideaway to its very limits."
+  }
+ ],
+ "Crops": {
+  "1": "Island Popoto",
+  "2": "Island Cabbage",
+  "3": "Isleberry",
+  "4": "Island Pumpkin",
+  "5": "Island Onion",
+  "6": "Island Tomato",
+  "7": "Island Wheat",
+  "8": "Island Corn",
+  "9": "Island Parsnip",
+  "10": "Island Radish",
+  "11": "Island Paprika",
+  "12": "Island Leek",
+  "13": "Island Runner Beans",
+  "14": "Island Beet",
+  "15": "Island Eggplant",
+  "16": "Island Zucchini",
+  "17": "Island Watermelon",
+  "18": "Island Sweet Popoto",
+  "19": "Island Broccoli",
+  "20": "Island Buffalo Beans"
+ },
+ "Animals": {
+  "1": "Lost Lamb",
+  "2": "Ornery Karakul",
+  "3": "Ground Squirrel",
+  "4": "Star Marmot",
+  "5": "Apkallu",
+  "6": "Apkallu of Paradise",
+  "7": "Opo-opo",
+  "8": "Lemur",
+  "9": "Coblyn",
+  "10": "Yellow Coblyn",
+  "11": "Wild Dodo",
+  "12": "Dodo of Paradise",
+  "13": "Island Doe",
+  "14": "Stag",
+  "15": "Chocobo",
+  "16": "Black Chocobo",
+  "17": "Glyptodon Pup",
+  "18": "Glyptodon",
+  "19": "Aurochs",
+  "20": "Grand Buffalo",
+  "21": "Island Nanny",
+  "22": "Island Billy",
+  "23": "Blue Back",
+  "24": "Gold Back",
+  "25": "Twinklefleece",
+  "26": "Beachcomb",
+  "27": "Paissa",
+  "28": "Alligator",
+  "29": "Goobbue",
+  "30": "Griffin",
+  "31": "Tiger of Paradise",
+  "32": "Morbol Seedling",
+  "33": "Quartz Spriggan",
+  "34": "Amethyst Spriggan",
+  "35": "Wild Boar",
+  "36": "Boar of Paradise",
+  "37": "Weird Spriggan",
+  "38": "Funguar",
+  "39": "Alkonost",
+  "40": "Morbol",
+  "41": "Adamantoise",
+  "42": "Pteranodon",
+  "43": "Grand Doblyn"
+ }
+}

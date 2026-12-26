@@ -1,0 +1,36 @@
+using System;
+using Dalamud.Configuration;
+
+namespace IslandSteward;
+
+// The namespace and class name are written into the saved file, so renaming either one loses users' settings.
+[Serializable]
+public class Configuration : IPluginConfiguration
+{
+    public int Version { get; set; } = 1;
+
+    /// <summary>Open the window when arriving at the island.</summary>
+    public bool OpenOnArrival { get; set; } = true;
+
+    public bool ShowDoneGoals { get; set; }
+
+    /// <summary>Row in the Mount sheet. 1 is the company chocobo: small, and nearly everyone has it. 0 is mount roulette.</summary>
+    public uint Mount { get; set; } = 1;
+
+    public bool Fly { get; set; } = true;
+
+    /// <summary>How many days the granaries are sent out for.</summary>
+    public int GranaryDays { get; set; } = 7;
+
+    /// <summary>Let the plugin pick next week's rest days when it fills the agenda.</summary>
+    public bool ChooseRestDays { get; set; } = true;
+
+    // Measured while moving, in yalms per second and seconds. Used to decide when Isle Return is quicker.
+    public float MountSpeed { get; set; } = 9;
+
+    public float FootSpeed { get; set; } = 6;
+
+    public float ReturnSeconds { get; set; } = 6;
+
+    public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
+}

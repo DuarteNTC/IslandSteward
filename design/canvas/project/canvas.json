@@ -1,0 +1,76 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-26T22:28:45Z"
+ },
+ "title": "Island Steward UI mocks",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 460,
+   "h": 860,
+   "title": "1. One big button",
+   "is_interactive": true
+  },
+  "Map.dc.html": {
+   "x": 540,
+   "y": 0,
+   "w": 1000,
+   "h": 680,
+   "title": "2. Island map",
+   "is_interactive": true
+  },
+  "Quest.dc.html": {
+   "x": 1620,
+   "y": 0,
+   "w": 560,
+   "h": 900,
+   "title": "3. Quest trail"
+  },
+  "Planner.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1040,
+   "h": 830,
+   "title": "4. Dashboard"
+  },
+  "Overlay.dc.html": {
+   "x": 1120,
+   "y": 1020,
+   "w": 1060,
+   "h": 600,
+   "title": "5. Little helper on screen"
+  },
+  "IconPlugin.dc.html": {
+   "x": 0,
+   "y": 1970,
+   "w": 1060,
+   "h": 600,
+   "title": "Plugin icon ideas"
+  },
+  "IconActions.dc.html": {
+   "x": 1140,
+   "y": 1970,
+   "w": 1040,
+   "h": 600,
+   "title": "Button icons"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Map.dc.html",
+  "Quest.dc.html",
+  "Planner.dc.html",
+  "Overlay.dc.html",
+  "IconPlugin.dc.html",
+  "IconActions.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
