@@ -1,1 +1,29 @@
-[]
+[
+  {
+    "Author": "DuarteNTC",
+    "Name": "Island Steward",
+    "InternalName": "IslandSteward",
+    "AssemblyVersion": "0.12.2.0",
+    "Description": "Shows the state of your Island Sanctuary and what is left to do to reach rank 20 and finish every island quest. Plans the most valuable workshop agenda and gathers what it needs.\n\nCommands:\n/steward - open the main window\n/steward stop - stop the running job\n/steward config - open the settings",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/DuarteNTC/IslandSteward",
+    "Tags": [
+      "utility"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "IconUrl": "https://raw.githubusercontent.com/DuarteNTC/IslandSteward/main/images/icon.png",
+    "Punchline": "See what your Island Sanctuary still needs.",
+    "Changelog": "Farm several items at once: click all you want, and set a goal for each or one for all. All 24 farm routes of Explorer's Icebox, point by point, also the two under water and the three in the caves. Farming items follows them, and you can pick any of them for EXP. Farm the items you want: shows every item that can be gathered on the island, and what you still need for the ones you cannot get yet. New page Pasture: which animals to catch and when they are there, what they bring, and what each food changes. Food never lowers the mood of an animal if better food is there. Plans the granaries day by day for the crafts of this week and next: after each collection they go to what is needed next. Skips the scene when a building or landmark is finished. Granaries stay where they are instead of swapping places, and the plugin remembers where they are after you log in again. Crops that can only be planted after the next harvest no longer show a button that does nothing. New Quests page: every island quest with what it needs, and a button that does the open one. After farming, it logs out, closes the game or shuts down the PC at once, without a countdown. Farm EXP keeps going: it sells along a fixed way to the exporter, goes back to the loop by itself, and starts again after a problem until the end you chose. Makes the walk map again only when a building is finished, never in the middle of an EXP farm. Farm EXP follows the exact routes of Explorer's Icebox, so it no longer gets stuck on rocks, and starts again from the base if something is in the way. Fixes the crops: replaces plants that nothing needs when a craft in your agenda would lack its crops. Farm EXP runs for a time you set, and can log out, close the game or shut down the PC when it is done. The shopping list now says for every craft what to plant, which animals to catch, what to gather and where to send the granaries, and whether it comes in time. Clicks through what mammets say. Reads every agenda day correctly, fills next week completely, and moves its rest days when that earns more. Knows which animals have already eaten, opens signs and shops faster, and tells what it gathered.",
+    "AcceptsFeedback": true,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "LastUpdate": 1798383195,
+    "DownloadLinkInstall": "https://github.com/DuarteNTC/IslandSteward/releases/download/v0.12.2.0/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/DuarteNTC/IslandSteward/releases/download/v0.12.2.0/latest.zip",
+    "DownloadLinkTesting": "https://github.com/DuarteNTC/IslandSteward/releases/download/v0.12.2.0/latest.zip"
+  }
+]
