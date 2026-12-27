@@ -59,6 +59,10 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
 
     public AgendaPlan? Agenda => this.plugin.Tracker.Agenda;
 
+    public PasturePlan? Pasture => this.plugin.Tracker.Pasture;
+
+    public bool ForecastWorks => this.plugin.Tracker.ForecastWorks;
+
     public IslandData Data => this.plugin.Tracker.Data;
 
     public WorkshopData Workshops => this.plugin.Tracker.Workshops;

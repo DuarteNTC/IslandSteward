@@ -185,18 +185,25 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
             await this.TakeOver(token);
             var start = GameActions.Position;
             var rest = attempt == 0 ? [.. way] : WalkMap.Rest(way, start);
-            if (fly && !GameActions.Flying)
+
+            // A mount that flies into the water dives, and moves in all directions there without taking off.
+            var air = fly;
+            if (fly && !GameActions.Flying && !GameActions.Diving)
             {
-                if (!await this.TakeOff(token))
+                // A flight can also end by itself at the entrance of the cave. The rest of the way is ridden then.
+                air = (attempt == 0 || GameActions.CanTakeOff) && await this.TakeOff(token);
+                if (!air && attempt == 0)
                     return false;
-                rest = WalkMap.AfterTakeOff(rest, start);
+                if (air)
+                    rest = WalkMap.AfterTakeOff(rest, start);
             }
 
-            navmesh.Follow(rest, fly);
+            // Without air, vnavmesh does not mind the height. That can end a way under water too high or too low, so the next try does.
+            navmesh.Follow(rest, air || (attempt > 0 && GameActions.Diving));
             if (await this.WatchWay(rest, exact, token))
                 return true;
             await this.TakeOver(token);
-            if (GameActions.Flying)
+            if (GameActions.Flying || GameActions.Diving)
                 continue;
             GameActions.General(GameActions.Jump);
             await Runner.Wait(500, token);
@@ -278,7 +285,7 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
     public async Task<bool> IsleReturn(CancellationToken token)
     {
         navmesh.Stop();
-        if (GameActions.Flying)
+        if (GameActions.Flying || (GameActions.Diving && GameActions.Mounted))
             await this.GetOff(token);
 
         var start = Environment.TickCount64;

@@ -44,6 +44,9 @@ public static unsafe class GameActions
 
     public static bool Flying => Plugin.Condition[ConditionFlag.InFlight];
 
+    /// <summary>Under water, on a mount or not.</summary>
+    public static bool Diving => Plugin.Condition[ConditionFlag.Diving];
+
     /// <summary>The game's flag for flying in this zone, set while the zone loads. On the island it can be set before flying is unlocked, see Planning.Flying.</summary>
     public static unsafe bool CanFly => PlayerState.Instance()->CanFly;
 
@@ -105,6 +108,9 @@ public static unsafe class GameActions
 
     /// <summary>True if the game asks whether to log out, or to log out and close.</summary>
     public static bool AsksToLeave(bool closeGame) => WindowText("SelectYesno", 0) == GameText(closeGame ? 116u : 115u);
+
+    /// <summary>True if the game asks whether to skip the scene.</summary>
+    public static bool AsksToSkipScene => WindowText("SelectString", 2) is { Length: > 0 } text && (text == GameText(5882) || text == GameText(281));
 
     /// <summary>The same as "Log Out" or "Exit Game" in the game's system menu. The game asks before it does it.</summary>
     public static void AskToLeave(bool closeGame) => UIModule.Instance()->ExecuteMainCommand(closeGame ? 24u : 23u);
@@ -262,6 +268,17 @@ public static unsafe class GameActions
             return false;
         system->Target = native;
         return system->InteractWithObject(native, false) != 0;
+    }
+
+    /// <summary>The weather now, in English. Empty while it is not known.</summary>
+    public static string WeatherName
+    {
+        get
+        {
+            var manager = FFXIVClientStructs.FFXIV.Client.Game.WeatherManager.Instance();
+            var id = manager == null ? 0u : manager->GetCurrentWeather();
+            return id == 0 ? string.Empty : Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Weather>(Dalamud.Game.ClientLanguage.English).GetRowOrDefault(id)?.Name.ExtractText() ?? string.Empty;
+        }
     }
 
     public static IGameObject? FindNode(uint layoutId) => Plugin.ObjectTable.FirstOrDefault(o => o.Address != 0 && ((NativeObject*)o.Address)->LayoutId == layoutId);

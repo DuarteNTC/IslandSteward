@@ -11,7 +11,7 @@ CAVE = {34, 37, 43}
 with open(sys.argv[1], encoding="utf-8") as f:
     animals = json.load(f)["animals"]
 result = [{
-    "Row": a["row"], "Name": a["name"], "Size": a["size"], "Leaving": a["leaving"], "MapX": a["mapX"], "MapY": a["mapY"],
+    "Row": a["row"], "Name": a["name"], "Size": a["size"], "Leaving": a["leaving"], "Bonus": a["bonusLeaving"], "MapX": a["mapX"], "MapY": a["mapY"],
     "Time": a["time"], "Weather": a["weather"], "Cave": a["row"] in CAVE,
 } for a in animals]
 with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:

@@ -162,6 +162,9 @@ public sealed partial class Jobs
         await this.Water(token);
         if (problem != null)
             throw new JobException(problem);
+        tracker.ReadNow();
+        if (Chores.CropsWait(tracker.Snapshot!, DateTime.UtcNow) is { } wait)
+            runner.Say(wait);
 
         static string? Join(string? a, string? b) => a == null ? b : b == null || a == b ? a : a + "\n" + b;
     }
@@ -247,29 +250,36 @@ public sealed partial class Jobs
     /// <summary>Feeds every animal that would starve soon or could be in a better mood. Makes Sweetfeed if there is not enough.</summary>
     public async Task FeedAnimals(CancellationToken token)
     {
-        var hungry = GameActions.Animals().Where(a => FeedingRules.ShouldFeed(a.Food, a.Mood, a.Cared)).Select(a => a.Entity).ToList();
+        var meals = FeedingRules.Meals(GameActions.Animals(), a => (a.Food, a.Mood, a.Cared), GameActions.Count);
         if (FeedingRules.AlreadyFed(GameActions.Animals().Where(a => !a.Cared).Select(a => a.Food)) is { } fedBefore)
             runner.Say(fedBefore);
-        if (hungry.Count == 0)
+        if (meals.Count == 0)
         {
             runner.Say("No animal needs food now.");
             return;
         }
 
-        var lacking = hungry.Count - GameActions.Count(Sweetfeed);
+        var sweet = meals.Count(m => m.Feed.Id == Sweetfeed);
+        var lacking = sweet - GameActions.Count(Sweetfeed);
         if (lacking > 0)
             await this.CraftSweetfeed((lacking + 2) / 3, token);
-        if (GameActions.Count(Sweetfeed) == 0)
+        if (sweet == meals.Count && GameActions.Count(Sweetfeed) == 0)
             throw new JobException("There is no Sweetfeed, and no apples to make it. Gather Island Apples first.");
 
         await this.SetMode(IslandMode.Feed, token);
-        await this.PickItem(Sweetfeed, token);
-        var (fed, refused) = await this.VisitAnimals(hungry, "Feeding", id => Food(id) > FeedingRules.Full - 2, () => GameActions.Count(Sweetfeed) > 0, token,
-            id => FeedingRules.MayHaveEaten(Food(id)));
+        var (fed, refused) = (0, 0);
+        foreach (var kind in meals.GroupBy(m => m.Feed).Where(k => GameActions.Count(k.Key.Id) > 0))
+        {
+            await this.PickItem(kind.Key.Id, token);
+            var (worked, full) = await this.VisitAnimals(kind.Select(m => m.Animal.Entity), $"Giving {kind.Key.Name} to", id => Food(id) > FeedingRules.Full - 2,
+                () => GameActions.Count(kind.Key.Id) > 0, token, id => FeedingRules.MayHaveEaten(Food(id)));
+            fed += worked;
+            refused += full;
+        }
 
         if (refused > 0)
             runner.Say(refused == 1 ? "1 more had already eaten, so the game did not let it eat again yet." : $"{refused} more had already eaten, so the game did not let them eat again yet.");
-        var expected = hungry.Count - refused;
+        var expected = meals.Count - refused;
         if (expected > 0)
             runner.Say($"Fed {fed} of {expected} hungry animals.");
         if (fed < expected)
@@ -284,8 +294,17 @@ public sealed partial class Jobs
         tracker.ReadNow();
         var failed = new List<string>();
         var worked = 0;
-        foreach (var goal in tracker.Plan!.Goals.Where(g => g.Status == GoalStatus.Confirm).ToList())
-            await Try(goal, this.Finish);
+        if (config.SkipScenes)
+            SceneSkipper.Start();
+        try
+        {
+            foreach (var goal in tracker.Plan!.Goals.Where(g => g.Status == GoalStatus.Confirm).ToList())
+                await Try(goal, this.Finish);
+        }
+        finally
+        {
+            SceneSkipper.Stop();
+        }
 
         // Finishing something can make more upgrades possible.
         tracker.ReadNow();
@@ -420,7 +439,7 @@ public sealed partial class Jobs
         var dry = GameActions.Plots().Where(p => p.Seed != 0 && !p.Cared && p.Water < FullWater).ToList();
         if (dry.Count == 0)
         {
-            runner.Say("No plot needs water.");
+            runner.Say("No plot needs water now.");
             return;
         }
 
@@ -647,8 +666,18 @@ public sealed partial class Jobs
         for (var i = 0; i < crafts; i++)
         {
             var before = GameActions.Count(Sweetfeed);
-            GameActions.Callback(window, true, 14, 1u);
-            if (!await Runner.Until(() => GameActions.Count(Sweetfeed) > before, 10000, token))
+
+            // Making it takes about four seconds. The game ignores the button now and then, so it is pressed again.
+            var made = false;
+            for (var click = 0; click < 3 && !made; click++)
+            {
+                await Runner.Until(() => !GameActions.Busy, 5000, token);
+                if (GameActions.WindowNumber(window, 283) == SweetfeedRecipe && GameActions.WindowNumber(window, 284) == 1)
+                    GameActions.Callback(window, true, 14, 1u);
+                made = await Runner.Until(() => GameActions.Count(Sweetfeed) > before, 6500, token);
+            }
+
+            if (!made)
                 throw new JobException("Sweetfeed could not be made.");
             await Runner.Until(() => !GameActions.Busy && GameActions.IsWindowReady(window), 4000, token);
             await Runner.Wait(500, token);
@@ -716,7 +745,7 @@ public sealed partial class Jobs
             throw new JobException("The game says it is still being built.");
         if (!finished)
             throw new JobException("Clicking its logboard did not finish it.");
-        await Runner.Until(() => !GameActions.Busy, 30000, token);
+        await Runner.Until(() => !GameActions.Busy && !GameActions.InScene, 30000, token);
         runner.Say($"Finished building: {goal.Name}.");
 
         bool Answered()

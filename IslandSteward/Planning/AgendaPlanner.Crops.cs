@@ -37,7 +37,7 @@ public sealed partial class AgendaPlanner
             var plots = this.Growing(c, x.Crop);
             var use = uses.GetValueOrDefault(x.Crop, []);
             var free = c.Free(data, x.Crop);
-            var gaps = Follow(use, free, this.Arrivals(c, x.Crop, SourceKind.Crop, [])).Gaps;
+            var gaps = Follow(use, free, this.Arrivals(c, x.Crop, SourceKind.Crop, GranaryRoute.None)).Gaps;
             var needed = use.Sum(u => u.Count);
             var spare = Math.Clamp((free + (plots * WorkshopSolver.PlotYield) - needed) / WorkshopSolver.PlotYield, 0, plots);
             return new CropCheck(x, plots, free, needed, gaps.Count > 0 ? 0 : spare, gaps.Count > 0 ? gaps.Max(g => g.Count) : 0);
@@ -55,7 +55,7 @@ public sealed partial class AgendaPlanner
         var steps = new List<(CropInfo Crop, DateTime SowBy)>();
         foreach (var crop in workshops.Crops.Where(x => uses.ContainsKey(x.Crop)))
         {
-            var gaps = Follow(uses[crop.Crop], c.Free(data, crop.Crop), this.Arrivals(c, crop.Crop, SourceKind.Crop, [])).Gaps.Where(g => scheduled.Contains((g.At, crop.Crop))).ToList();
+            var gaps = Follow(uses[crop.Crop], c.Free(data, crop.Crop), this.Arrivals(c, crop.Crop, SourceKind.Crop, GranaryRoute.None)).Gaps.Where(g => scheduled.Contains((g.At, crop.Crop))).ToList();
             var plots = gaps.Count == 0 ? 0 : Plots(gaps.Max(g => g.Count));
             steps.AddRange(Enumerable.Range(1, plots).Select(n => (crop, gaps.First(g => Plots(g.Count) >= n).At.AddHours(-CropClock.GrowHours))));
         }
@@ -99,8 +99,8 @@ public sealed partial class AgendaPlanner
             var old = Old(plot);
             var use = uses.GetValueOrDefault(old.Crop, []);
             var without = dug.Append(plot).ToHashSet();
-            return Follow(use, c.Free(data, old.Crop), this.Arrivals(c, old.Crop, SourceKind.Crop, [])).Gaps
-                .SequenceEqual(Follow(use, c.Free(data, old.Crop), this.Arrivals(c, old.Crop, SourceKind.Crop, [], without)).Gaps);
+            return Follow(use, c.Free(data, old.Crop), this.Arrivals(c, old.Crop, SourceKind.Crop, GranaryRoute.None)).Gaps
+                .SequenceEqual(Follow(use, c.Free(data, old.Crop), this.Arrivals(c, old.Crop, SourceKind.Crop, GranaryRoute.None, without)).Gaps);
         }
     }
 }

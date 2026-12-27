@@ -49,6 +49,13 @@ public sealed class ConfigWindow : Window
             this.configuration.Save();
         }
 
+        var skip = this.configuration.SkipScenes;
+        if (ImGui.Checkbox("Skip the scene when a building or landmark is finished", ref skip))
+        {
+            this.configuration.SkipScenes = skip;
+            this.configuration.Save();
+        }
+
         var rest = this.configuration.ChooseRestDays;
         if (ImGui.Checkbox("Choose next week's rest days when filling the agenda", ref rest))
         {
@@ -114,6 +121,11 @@ public sealed class ConfigWindow : Window
 
         ImGui.Separator();
         this.DrawRecorder();
+        ImGui.Separator();
+        ImGui.TextWrapped("Farm routes: Explorer's Icebox, by Ice. Workshop supply data: Overseas Casuals. Island facts: the FFXIV wiki. Thank you!");
+        if (ImGui.Button("Everyone who helped"))
+            Dalamud.Utility.Util.OpenLink("https://github.com/DuarteNTC/IslandSteward#credits");
+        Ui.Tooltip("Opens the credits on GitHub in your browser.");
     }
 
     private void DrawRecorder()

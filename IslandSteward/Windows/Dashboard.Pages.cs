@@ -38,6 +38,8 @@ public sealed partial class Dashboard
             if (ImGui.Button(host.Calculating ? "Calculating..." : "Calculate again"))
                 host.Recalculate();
         }
+
+        Ui.Note("When each craft peaks was recorded by the Overseas Casuals community.");
     }
 
     private void DrawAgendaTable(List<PlannedDay> days)
@@ -405,7 +407,7 @@ public sealed partial class Dashboard
             return ", expedition not checked yet";
         var run = s.GranaryRuns[i];
         return run.DaysLeft == 0 ? ", waiting for you"
-            : $", {host.Data.Expeditions.FirstOrDefault(e => e.Id == run.Expedition)?.Name} for {run.DaysLeft} more {(run.DaysLeft == 1 ? "day" : "days")}, {run.RareWaiting} rare items to collect";
+            : $", {host.Data.Expeditions.FirstOrDefault(e => e.Id == run.Expedition)?.Name} for {run.DaysLeft} more {(run.DaysLeft == 1 ? "day" : "days")}{(run.RareWaiting == GranaryRun.Unknown ? ", something to collect" : $", {run.RareWaiting} rare items to collect")}";
     }
 
     private void DrawHistory()

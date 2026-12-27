@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -14,14 +15,37 @@ public static class FeedingRules
     /// </summary>
     private const int CanEat = Full - 7;
 
-    private const int SoonHungry = 12, BestMoodFromSweetfeed = 2;
+    private const int SoonHungry = 12;
 
     /// <summary>
-    /// Sweetfeed lifts the mood by one, up to Content (2), and an animal eats again six hours after its last meal.
-    /// So feed again while the mood can still rise, and otherwise only when it would starve within half a day.
+    /// Food lifts the mood up to a limit, which is Content (2) for Sweetfeed, and an animal eats again six hours after its last meal.
+    /// So feed again while the mood can still rise, and otherwise only when it would starve within half a day. Waiting also matters
+    /// because food with a lower limit than the mood makes the mood worse.
     /// </summary>
-    public static bool ShouldFeed(int food, int mood, bool cared) =>
-        !cared && food <= CanEat && (food <= SoonHungry || mood < BestMoodFromSweetfeed);
+    public static bool ShouldFeed(int food, int mood, bool cared, int bestMood = 2) =>
+        !cared && food <= CanEat && (food <= SoonHungry || mood < bestMood);
+
+    /// <summary>
+    /// Who eats now, and what. Better food that is there goes to the animals in the best mood, because Sweetfeed would lower it.
+    /// Everyone else gets Sweetfeed, also if there is none yet, because it can be made from apples.
+    /// </summary>
+    /// <param name="stock">How many portions there are of an item.</param>
+    public static List<(T Animal, PastureRules.Feed Feed)> Meals<T>(IEnumerable<T> animals, Func<T, (int Food, int Mood, bool Cared)> state, Func<uint, int> stock)
+    {
+        var left = PastureRules.Feeds.ToDictionary(f => f.Id, f => stock(f.Id));
+        var result = new List<(T, PastureRules.Feed)>();
+        foreach (var animal in animals.OrderByDescending(a => state(a).Mood))
+        {
+            var (food, mood, cared) = state(animal);
+            var feed = PastureRules.BestFor(mood, id => left[id]) ?? PastureRules.Feeds[0];
+            if (!ShouldFeed(food, mood, cared, feed.Mood))
+                continue;
+            left[feed.Id]--;
+            result.Add((animal, feed));
+        }
+
+        return result;
+    }
 
     /// <summary>At most this many hours until it can eat again, 0 if it can eat now.</summary>
     public static int HoursToNextMeal(int food) => food > CanEat ? food - CanEat : 0;

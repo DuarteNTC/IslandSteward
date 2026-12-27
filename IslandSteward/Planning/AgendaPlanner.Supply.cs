@@ -42,7 +42,7 @@ public sealed partial class AgendaPlanner
     private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-GB");
 
     /// <summary>Follows every material of the planned crafts to where it comes from, up to the hour in which a craft takes it.</summary>
-    private List<SupplyLine> Supply(Context c, List<PlannedDay> days, List<GranaryChoice> granaries)
+    private List<SupplyLine> Supply(Context c, List<PlannedDay> days, GranaryRoute granaries)
     {
         var uses = this.UsesByMaterial(c, days);
         var fixes = this.FixCrops(c, days);
@@ -85,7 +85,7 @@ public sealed partial class AgendaPlanner
         select (day.Start.AddHours(slot.Hour), material.Key, material.Value);
 
     /// <summary>What comes in by itself, and when. Daily things count from a day after the reset, because someone has to collect them.</summary>
-    private List<(DateTime At, int Count)> Arrivals(Context c, string name, SourceKind source, List<GranaryChoice> granaries, IReadOnlySet<int>? withoutPlots = null)
+    private List<(DateTime At, int Count)> Arrivals(Context c, string name, SourceKind source, GranaryRoute granaries, IReadOnlySet<int>? withoutPlots = null)
     {
         var result = new List<(DateTime At, int Count)>();
         var collected = Enumerable.Range(1, 14).Select(r => c.DayStart(r + 1)).ToList();
@@ -110,8 +110,8 @@ public sealed partial class AgendaPlanner
 
                 break;
             case SourceKind.Granary:
-                foreach (var choice in granaries.Where(g => data.Expeditions.Any(e => e.Id == g.Expedition && e.Rare == name)))
-                    result.AddRange(collected.Select(at => (at, c.Snapshot.Granaries[choice.Granary].Level + 1)));
+                if (data.Expeditions.FirstOrDefault(e => e.Rare == name) is { } expedition)
+                    result.AddRange(granaries.Arrivals(expedition.Id));
                 break;
         }
 
@@ -140,9 +140,8 @@ public sealed partial class AgendaPlanner
     private SupplyLine GatherLine(Context c, ItemInfo item, int lacking, DateTime needed)
     {
         var open = this.CanGather(c.Snapshot, item);
-        var tool = data.Tools.FirstOrDefault(t => t.Name == item.Tool);
         var text = open ? $"Gather it from {string.Join(" or ", item.Nodes)}."
-            : tool != null && !c.Snapshot.KeyItems.Contains(tool.Key) ? $"Needs {tool.Name} first." : "Not reachable yet.";
+            : Gathering.Missing(c.Snapshot, item, data) is [var first, ..] ? $"Needs this first: {first.Text}. {first.Hint}." : Gathering.CanFarm(c.Snapshot, item, data) ? "It is under water. Pick it under Farm the items you want." : "It is under water. Get it yourself, or unlock flying first.";
         return new(item.Name, item.Id, SourceKind.Gather, lacking, lacking, needed, open ? SupplyState.DoNow : SupplyState.Closed, text, 0, [], 0);
     }
 
@@ -150,7 +149,7 @@ public sealed partial class AgendaPlanner
     {
         var growing = this.Growing(c, item.Name);
         SupplyLine Line(SupplyState state, string text, int plots) => new(item.Name, item.Id, SourceKind.Crop, lacking, missing, needed, state, text, plots, [], 0);
-        var ripe = this.Arrivals(c, item.Name, SourceKind.Crop, []).Select(a => a.At).DefaultIfEmpty().Max();
+        var ripe = this.Arrivals(c, item.Name, SourceKind.Crop, GranaryRoute.None).Select(a => a.At).DefaultIfEmpty().Max();
         if (missing <= 0)
             return Line(SupplyState.OnTheWay, $"{Count(growing, "plot")} growing, {growing * WorkshopSolver.PlotYield} in total. Ripe by {When(ripe)}.", 0);
 
@@ -171,7 +170,7 @@ public sealed partial class AgendaPlanner
         if (late.Count == 0)
         {
             return empty > 0 ? Line(SupplyState.DoNow, $"Sow {Count(empty, "plot")} now, by {When(steps[0].SowBy)} at the latest{(empty < plots ? $", and {plots - empty} more after the next harvest" : string.Empty)}.", plots)
-                : Line(SupplyState.Later, $"Sow {Count(plots, "plot")} right after the next harvest, by {When(steps[0].SowBy)}.", plots);
+                : Line(SupplyState.Later, $"Nothing to do yet, every plot is in use. The next one is ripe by {When(free[0])}. Then sow {Count(plots, "plot")}, by {When(steps[0].SowBy)} at the latest.", plots);
         }
 
         var first = late[0];
@@ -192,27 +191,39 @@ public sealed partial class AgendaPlanner
         if (resets == 0 || catchable.Count == 0)
             return Line(SupplyState.TooLate, $"The craft of {When(shortAt)} lacks {missing}, and no new animal can bring them in time. You can swap that craft in the agenda.", 0);
         var count = (missing + resets - 1) / resets;
+        var room = PastureRules.Slots(c.Snapshot.Pasture.Level) - c.Snapshot.Animals.Count;
+        if (room < count)
+            return Line(SupplyState.TooLate, $"Your animals bring {missing} {name} too few by {When(shortAt)}, and the pasture has {(room <= 0 ? "no room" : $"room for only {room}")} for {Count(count, "more animal")}. You can swap that craft in the agenda.", 0);
         return Line(SupplyState.DoNow, $"Your animals bring {missing} {name} too few by {When(shortAt)}. Catch {(count == 1 ? "1 animal" : $"{count} animals")} that {(count == 1 ? "drops" : "drop")} it, today if you can.", count);
     }
 
-    private SupplyLine GranaryLine(Context c, ItemInfo item, int lacking, DateTime needed, DateTime shortAt, int missing, List<GranaryChoice> granaries)
+    private SupplyLine GranaryLine(Context c, ItemInfo item, int lacking, DateTime needed, DateTime shortAt, int missing, GranaryRoute granaries)
     {
         var trip = data.Expeditions.FirstOrDefault(e => e.Rare == item.Name);
         SupplyLine Line(SupplyState state, string text) => new(item.Name, item.Id, SourceKind.Granary, lacking, Math.Max(0, missing), needed, state, text, 0, [], 0);
-        if (trip == null)
+        if (trip == null || granaries.Days == 0)
             return Line(SupplyState.Closed, "Not reachable yet.");
-        var senders = granaries.Where(g => g.Expedition == trip.Id).Select(g => g.Granary).ToList();
-        if (senders.Count == 0)
-            return Line(needed == DateTime.MaxValue ? SupplyState.Later : SupplyState.TooLate, $"Comes from {trip.Name}, but both granaries are needed for something more urgent.");
+        var first = Enumerable.Range(0, granaries.Days).FirstOrDefault(d => granaries.SendersTo(trip.Id, d).Count > 0, -1);
+        if (first < 0)
+            return Line(needed == DateTime.MaxValue ? SupplyState.Later : SupplyState.TooLate, $"Comes from {trip.Name}, but the granaries are needed for something more urgent.");
 
         // Only what the last visit saw. Before the granary window was opened, nothing is known.
+        var senders = granaries.SendersTo(trip.Id, first);
+        var who = $"{(senders.Count == 1 ? "Granary" : "Granaries")} {string.Join(" and ", senders.Select(g => g + 1))}";
+        var rate = granaries.Brings(trip.Id, first);
+        var still = missing <= 0 ? string.Empty : $" The craft of {When(shortAt)} still lacks {missing}. You can swap it in the agenda.";
+        if (first > 0)
+        {
+            // The place is changed after the collection before that reset, so on the day before it.
+            var day = c.DayStart(first).ToLocalTime().ToString("ddd d MMM", English);
+            return Line(missing <= 0 ? SupplyState.Later : SupplyState.TooLate, $"{who} {(senders.Count == 1 ? "goes" : "go")} to {trip.Name} with the collection of {day}, after bringing what is needed first.{(missing <= 0 ? " That is in time." : still)}");
+        }
+
         var gone = senders.All(g => g < c.Snapshot.GranaryRuns.Count && c.Snapshot.GranaryRuns[g] is { DaysLeft: > 0 } run && run.Expedition == trip.Id);
-        var who = $"Granary {string.Join(" and ", senders.Select(g => g + 1))}";
-        var rate = senders.Sum(g => c.Snapshot.Granaries[g].Level + 1);
+        var bring = senders.Count == 1 ? "brings" : "bring";
         if (!gone)
-            return Line(SupplyState.DoNow, $"Send {who.ToLowerInvariant()} to {trip.Name}. It brings {rate} a day.");
-        return missing <= 0 ? Line(SupplyState.OnTheWay, $"{who} brings {rate} a day from {trip.Name}.")
-            : Line(SupplyState.TooLate, $"{who} brings {rate} a day from {trip.Name}, but the craft of {When(shortAt)} still lacks {missing}. You can swap it in the agenda.");
+            return Line(SupplyState.DoNow, $"Send {who.ToLowerInvariant()} to {trip.Name}. {(senders.Count == 1 ? "It brings" : "They bring")} {rate} a day.{still}");
+        return Line(missing <= 0 ? SupplyState.OnTheWay : SupplyState.TooLate, $"{who} {bring} {rate} a day from {trip.Name}.{still}");
     }
 
     private SourceKind SourceOf(ItemInfo item) => workshops.Crops.Any(x => x.Crop == item.Name) ? SourceKind.Crop

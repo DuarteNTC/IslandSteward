@@ -19,7 +19,11 @@ public sealed record CropState(int Type, int Growth, int Water, int Yield, bool 
 
 public sealed record AnimalState(int Type, int Food, int Mood, bool LeavingsReady, bool Cared, bool CareHalted);
 
-public sealed record GranaryRun(int Expedition, int DaysLeft, int RareWaiting);
+public sealed record GranaryRun(int Expedition, int DaysLeft, int RareWaiting)
+{
+    /// <summary>RareWaiting if something came in since the granary window was last open.</summary>
+    public const int Unknown = -1;
+}
 
 /// <param name="Season">Season number, see WorkshopData.</param>
 /// <param name="Day">0 to 6.</param>

@@ -27,22 +27,17 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         ? tracker.AgendaPlanner.Update(plan, s, goals, DateTime.UtcNow) : tracker.Agenda;
 
     /// <summary>Gathers until every item has reached the given stock, and tells what came in.</summary>
-    public async Task Gather(Dictionary<string, int> targets, CancellationToken token)
+    public Task Gather(Dictionary<string, int> targets, CancellationToken token) => this.TellGathered(targets.Keys, () => this.GatherAll(targets, token));
+
+    /// <summary>Says at the end how many of these items came in, also after a problem or when the player stops it.</summary>
+    private async Task TellGathered(IEnumerable<string> items, Func<Task> work)
     {
-        var before = targets.Keys.ToDictionary(i => i, i => GameActions.Count(tracker.Data.Item(i).Id));
+        var before = items.ToDictionary(i => i, i => GameActions.Count(tracker.Data.Item(i).Id));
         try
         {
-            await this.GatherAll(targets, token);
+            await work();
         }
-        catch (JobException)
-        {
-            Tell();
-            throw;
-        }
-
-        Tell();
-
-        void Tell()
+        finally
         {
             var gathered = before.Select(b => (b.Key, Count: GameActions.Count(tracker.Data.Item(b.Key).Id) - b.Value)).Where(g => g.Count > 0).ToList();
             if (gathered.Count > 0)
@@ -127,25 +122,30 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
     /// <summary>Collects both granaries and sends them where the plan wants them.</summary>
     public async Task Granaries(CancellationToken token)
     {
-        var plan = this.CurrentPlan ?? throw new JobException("The plan is still being calculated. Try again in a few seconds.");
+        if (this.CurrentPlan == null)
+            throw new JobException("The plan is still being calculated. Try again in a few seconds.");
         await this.OpenWindow("MJIGatheringHouse", Explorer, "the granary window", token);
         if (!await Runner.Until(() => GameActions.GranaryLoaded, 8000, token))
             throw new JobException("The granary window did not load.");
-        tracker.ReadNow();
 
-        foreach (var choice in plan.Granaries)
+        var built = Enumerable.Range(0, tracker.Snapshot!.Granaries.Count).Where(g => tracker.Snapshot.Granaries[g].Level > 0).ToList();
+
+        foreach (var granary in built)
         {
-            var number = choice.Granary + 1;
-            if (GameActions.Granary(choice.Granary).Waiting)
+            var number = granary + 1;
+            if (GameActions.Granary(granary).Waiting)
             {
-                GameActions.CollectGranary(choice.Granary);
-                if (!await Runner.Until(() => !GameActions.Granary(choice.Granary).Waiting, 5000, token))
+                GameActions.CollectGranary(granary);
+                if (!await Runner.Until(() => !GameActions.Granary(granary).Waiting, 5000, token))
                     throw new JobException($"Granary {number} could not be collected. Is your pouch full?");
                 runner.Say($"Collected granary {number}.");
                 await Runner.Wait(500, token);
             }
         }
 
+        // Only now it is certain where the granaries are and what they brought, so this is the moment to choose the next places.
+        tracker.ReadNow();
+        var plan = this.CurrentPlan!;
         var wanted = plan.Granaries.Select(c => (c.Granary, c.Expedition, Now: GameActions.Granary(c.Granary))).Select(c => (c.Granary, c.Expedition, c.Now.Expedition, c.Now.Days)).ToList();
         var trips = Spending.Trips(wanted, config.GranaryDays, GameActions.Count(SeafarerCowrie), out var poor);
         foreach (var granary in poor)
@@ -173,6 +173,9 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
                 throw new JobException($"{Name(trip)} is not unlocked for the granaries yet.");
             if (!await Runner.Until(() => GameActions.Granary(trip.Granary) is var g && g.Expedition == trip.Expedition && g.Days >= trip.Days, 5000, token))
                 throw new JobException($"The game did not accept the expedition of granary {trip.Granary + 1}.");
+            var was = wanted.First(w => w.Granary == trip.Granary);
+            if (was.Item4 > 0 && was.Item3 != trip.Expedition)
+                runner.Say($"Granary {trip.Granary + 1} moves on, to bring {plan.Granaries.First(g => g.Granary == trip.Granary).Reason}. Changing the place is free.");
             runner.Say($"Granary {trip.Granary + 1}: {Name(trip)} for {trip.Days} days, {(trip.Cost > 0 ? $"{trip.Cost:N0} cowries" : "already paid")}.");
             await Runner.Wait(500, token);
         }
@@ -296,7 +299,8 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
             runner.Say($"Scheduled day {day.Day + 1}{(day.Season > season ? " of next week" : string.Empty)} for {expected.Count} workshops.");
         }
 
-        runner.Say($"Agenda: {scheduled} workshop days scheduled.");
+        runner.Say(scheduled > 0 ? $"Agenda: {scheduled} workshop days scheduled. Everything that was already in it stays."
+            : "Agenda: nothing was changed. Everything that was already in it stays.");
         if (waiting.Count > 0)
             runner.Say("Left empty until the materials are there: " + string.Join("; ", waiting) + ".");
         tracker.ReadNow();

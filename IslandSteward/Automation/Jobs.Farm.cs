@@ -10,125 +10,83 @@ using IslandSteward.Planning;
 
 namespace IslandSteward.Automation;
 
-/// <summary>Farming for EXP in a closed loop, farming chosen items, and exporting what fills up.</summary>
+/// <summary>Farming for EXP on closed routes, farming chosen items, and exporting what fills up.</summary>
 public sealed partial class Jobs
 {
     private const uint Exporter = 1043464;
     private const string ShopWindow = "MJIDisposeShop";
     private const int MostSetbacks = 5;
 
-    /// <summary>Gathers the items the player picked until each has reached its goal.</summary>
+    /// <summary>
+    /// Gathers the items the player picked until each has reached its goal. Always takes the route that gives most of what is left.
+    /// Never sells: that is only for the EXP farm, where the player turned it on.
+    /// </summary>
     public async Task FarmItems(CancellationToken token)
     {
-        var targets = config.Farm.Items.Where(t => tracker.AgendaPlanner.CanGather(tracker.Snapshot!, tracker.Data.Item(t.Key)))
-            .ToDictionary(t => t.Key, t => Math.Clamp(t.Value, 0, StackSize));
-        if (targets.Count == 0)
+        tracker.ReadNow();
+        var first = tracker.Snapshot!;
+        var goals = config.Farm.Items.Where(t => Gathering.CanFarm(first, tracker.Data.Item(t.Key), tracker.Data)).ToDictionary(t => t.Key, t => Math.Clamp(t.Value, 0, StackSize));
+        if (goals.Count == 0)
             throw new JobException("Pick an item to farm first.");
-        await this.Gather(targets, token);
+
+        await this.TellGathered(goals.Keys, async () =>
+        {
+            var closed = new HashSet<string>();
+            while (true)
+            {
+                tracker.ReadNow();
+                var left = Left();
+                if (left.Count == 0)
+                    return;
+                var route = Farming.Best(left, tracker.Snapshot!, tracker.Data, FarmRoute.All.Where(r => !closed.Contains(r.Name) && (this.CanFly || !r.NeedsFlying)));
+                if (route == null)
+                    break;
+                var gives = Farming.Usable(route, tracker.Snapshot!, tracker.Data).SelectMany(s => Farming.ItemsAt(s, tracker.Data)).Select(i => i.Name).ToHashSet();
+                runner.Say($"Route for {string.Join(", ", left.Keys.Where(gives.Contains).Select(Planner.Short))}: {route.Name}, {Farming.Kind(route, tracker.Data)}.");
+                try
+                {
+                    await this.GoAround(route, false, () => !Left().Keys.Any(gives.Contains),
+                        () => "Still to gather: " + string.Join(", ", Left().Select(l => $"{l.Value} {Planner.Short(l.Key)}")), () => { }, token);
+                }
+                catch (Exception ex) when (ex is JobException or TimeoutException)
+                {
+                    closed.Add(route.Name);
+                    runner.Say($"{ex.Message} Looking for another way to get the rest.");
+                }
+            }
+
+            // No route gives the rest, so it searches a way to each spot.
+            var rest = Left();
+            var onLand = goals.Where(g => rest.ContainsKey(g.Key) && !Gathering.OnlyUnderWater(tracker.Data.Item(g.Key))).ToDictionary();
+            if (onLand.Count > 0)
+                await this.GatherAll(onLand, token);
+            if (onLand.Count < rest.Count)
+                throw new JobException("No open route is left for " + string.Join(", ", rest.Keys.Except(onLand.Keys).Select(Planner.Short)) + (config.Fly ? "." : ". Flying is turned off in the settings, and the routes under water need it."));
+        });
         runner.Say("Every item you picked has reached its goal.");
+
+        Dictionary<string, int> Left() => goals.Select(g => (g.Key, Count: g.Value - GameActions.Count(tracker.Data.Item(g.Key).Id))).Where(g => g.Count > 0).ToDictionary(g => g.Key, g => g.Count);
     }
 
-    /// <summary>Goes around the chosen loop. Only ends without an exception when the goal the player set is reached.</summary>
+    /// <summary>Goes around the chosen route. Only ends without an exception when the goal the player set is reached.</summary>
     public async Task FarmExp(CancellationToken token)
     {
-        var loop = Farming.Chosen(config.Farm);
+        var route = Farming.Chosen(config.Farm);
         var end = config.Farm.End;
         var limit = Farming.Limit(config.Farm);
         tracker.ReadNow();
         var first = tracker.Snapshot!;
-        if (Farming.Lacks(loop, first, tracker.Data) is { } lacks)
-            throw new JobException($"This loop is not open yet. {lacks}.");
-        if (loop.NeedsFlying && !config.Fly)
+        if (Farming.Lacks(route, first, tracker.Data) is { } lacks)
+            throw new JobException($"This route is not open yet. {lacks}.");
+        if (route.NeedsFlying && !config.Fly)
             throw new JobException("Flying is turned off in the settings.");
 
-        var types = places.NodeTypes.ToDictionary(t => t.Name);
-        var routes = FarmRoute.Load();
-        var route = routes.First(r => r.Name == loop.Name);
-        var shopWay = routes.First(r => r.Name == FarmRoute.Shop).StartWay;
-        var stops = route.Stops.Select(s => (Stop: s, Type: s.Node == 0 ? null : types[places.Nodes.First(n => n.Id == s.Node).Type])).ToList();
-        var allItems = stops.Where(s => s.Type != null).SelectMany(s => s.Type!.Items).Distinct().ToList();
         var startExp = Farming.TotalExp(first, tracker.Data);
         var start = Environment.TickCount64;
-        var (gathered, missedInARow, setbacks) = (0, 0, 0);
-
-        // Right after stopping a run it can go on from the same stop. From anywhere else the way is only safe from its beginning.
-        var next = GameActions.Flying ? -1 : stops.FindIndex(s => s.Stop.Node != 0 && Vector3.Distance(s.Stop.Way[^1], GameActions.Position) < 1);
-        await this.SetMode(IslandMode.Gather, token);
+        var gathered = 0;
         try
         {
-            while (!IsOver())
-            {
-                if (next < 0)
-                {
-                    runner.Show("Going to the start of the loop");
-                    if (!await mover.GoToBase(token))
-                    {
-                        await this.Setback(++setbacks, "Could not get to your base, where the loop starts", token);
-                        continue;
-                    }
-
-                    if (!await mover.FollowWay(route.StartWay, true, route.Fly, token))
-                    {
-                        if (route.Fly && !GameActions.Flying && Vector3.Distance(GameActions.Position, route.StartWay[0]) < 20)
-                            await this.Setback(++setbacks, "Your character could not take off. If this happens again, pick a mount that can fly in the settings", token);
-                        else
-                            await this.Setback(++setbacks, "Got stuck on the way to the loop", token);
-                        continue;
-                    }
-
-                    await this.GetOffMount(token);
-                    await this.SetMode(IslandMode.Gather, token);
-                    next = 0;
-                }
-
-                var (stop, type) = stops[next];
-                if (type != null && type.Items.Any(i => GameActions.Count(tracker.Data.Item(i).Id) >= StackSize))
-                {
-                    next = -1; // the shop is at the base
-                    var sell = this.WhatToSell(allItems);
-                    try
-                    {
-                        await this.Sell(sell, shopWay, token);
-                    }
-                    catch (Exception ex) when (ex is JobException or TimeoutException)
-                    {
-                        await this.Setback(++setbacks, $"Could not sell. {ex.Message.TrimEnd('.')}", token);
-                    }
-
-                    continue;
-                }
-
-                runner.Show(Progress());
-                if (!await mover.FollowWay(stop.Way, stop.Ride, false, token))
-                {
-                    next = -1;
-                    await this.Setback(++setbacks, FormattableString.Invariant($"Got stuck at {GameActions.Position.X:0.0}, {GameActions.Position.Y:0.0}, {GameActions.Position.Z:0.0}, on the way to {type?.Name ?? "the next round"}"), token);
-                    continue;
-                }
-
-                next = (next + 1) % stops.Count;
-                if (type != null)
-                {
-                    var result = await this.GatherHere(stop.Node, [.. type.Items.Select(i => tracker.Data.Item(i).Id)], token);
-                    if (result == NodeResult.Gathered)
-                    {
-                        gathered++;
-                        (missedInARow, setbacks) = (0, 0);
-                    }
-                    else if (++missedInARow >= stops.Count * 2)
-                    {
-                        // One round without anything is normal after an unfinished one: a spot comes back only after ten others.
-                        throw new JobException("Two rounds without anything to gather. The spots come back after you gather ten others somewhere else.");
-                    }
-                    else if (result == NodeResult.Failed)
-                    {
-                        runner.Say($"{type.Name} did not react, so it goes on.");
-                    }
-                }
-
-            }
-
-            await this.GetOffMount(token);
+            await this.GoAround(route, true, IsOver, Progress, () => gathered++, token);
         }
         finally
         {
@@ -161,12 +119,115 @@ public sealed partial class Jobs
         TimeSpan Passed() => TimeSpan.FromMilliseconds(Environment.TickCount64 - start);
     }
 
+    /// <summary>Goes around a route until it is over. Every other end is an exception.</summary>
+    /// <param name="sell">Goes to the export shop when an item is full. Otherwise it leaves out the spots that give this item.</param>
+    /// <param name="isOver">Asked before every step.</param>
+    private async Task GoAround(FarmRoute route, bool sell, Func<bool> isOver, Func<string> progress, Action gathered, CancellationToken token)
+    {
+        var usable = Farming.Usable(route, tracker.Snapshot!, tracker.Data);
+        var stops = route.Stops.Select(s => (Stop: s, Items: usable.Contains(s) ? Farming.ItemsAt(s, tracker.Data).ToList() : [])).ToList();
+        var (missedInARow, setbacks) = (0, 0);
+
+        // Right after stopping a run it can go on from the same stop. From anywhere else the way is only safe from its beginning.
+        var next = GameActions.Flying ? -1 : stops.FindIndex(s => s.Stop.Node != 0 && Vector3.Distance(s.Stop.Way[^1], GameActions.Position) < 1);
+        await this.SetMode(IslandMode.Gather, token);
+        while (!isOver())
+        {
+            if (next < 0)
+            {
+                runner.Show("Going to the start of the route");
+                if (!await mover.GoToBase(token))
+                {
+                    await this.Setback(++setbacks, "Could not get to your base, where the route starts", token);
+                    continue;
+                }
+
+                // A way that was made on foot can be too narrow for a mount.
+                if (route is { Ride: false, Fly: false })
+                    await this.GetOffMount(token);
+                if (!await mover.FollowWay(route.StartWay, route.Ride, route.Fly, token))
+                {
+                    if (route.Fly && !GameActions.Flying && Vector3.Distance(GameActions.Position, route.StartWay[0]) < 20)
+                        await this.Setback(++setbacks, "Your character could not take off. If this happens again, pick a mount that can fly in the settings", token);
+                    else
+                        await this.Setback(++setbacks, $"Got stuck at {Here()}, on the way to the route", token);
+                    continue;
+                }
+
+                await this.GetOffMount(token);
+                await this.SetMode(IslandMode.Gather, token);
+                next = 0;
+            }
+
+            var (stop, items) = stops[next];
+            if (items.Any(IsFull))
+            {
+                if (sell)
+                {
+                    next = -1; // the shop is at the base
+                    var goods = this.WhatToSell([.. stops.SelectMany(s => s.Items).Select(i => i.Name).Distinct()]);
+                    try
+                    {
+                        await this.Sell(goods, FarmRoute.ShopWay, token);
+                    }
+                    catch (Exception ex) when (ex is JobException or TimeoutException)
+                    {
+                        await this.Setback(++setbacks, $"Could not sell. {ex.Message.TrimEnd('.')}", token);
+                    }
+
+                    continue;
+                }
+
+                if (stops.Count(s => s.Items.Count > 0 && !s.Items.Any(IsFull)) < Farming.FewestSpots)
+                    throw new JobException($"Your pouch is full of {string.Join(", ", stops.SelectMany(s => s.Items).Where(IsFull).Select(i => Planner.Short(i.Name)).Distinct())}, so this route has too few spots left.");
+                items = [];
+            }
+
+            runner.Show(progress());
+            if (!await mover.FollowWay(stop.Way, stop.Ride, stop.Fly, token))
+            {
+                next = -1;
+                await this.Setback(++setbacks, $"Got stuck at {Here()}, on the way to {(stop.Node == 0 ? "the next round" : stop.Type)}", token);
+                continue;
+            }
+
+            // The next stop is on the ground again.
+            if (stop.Fly)
+                await this.GetOffMount(token);
+            next = (next + 1) % stops.Count;
+            if (items.Count == 0)
+                continue;
+
+            var result = await this.GatherHere(stop.Node, [.. items.Select(i => i.Id)], token);
+            if (result == NodeResult.Gathered)
+            {
+                gathered();
+                (missedInARow, setbacks) = (0, 0);
+            }
+            else if (++missedInARow >= usable.Count * 2)
+            {
+                // One round without anything is normal after an unfinished one: a spot comes back only after ten others.
+                throw new JobException("Two rounds without anything to gather. The spots come back after you gather ten others somewhere else.");
+            }
+            else if (result == NodeResult.Failed)
+            {
+                runner.Say($"{stop.Type} did not react, so it goes on.");
+            }
+        }
+
+        await this.GetOffMount(token);
+
+        static bool IsFull(ItemInfo item) => GameActions.Count(item.Id) >= StackSize;
+
+        static string Here() => FormattableString.Invariant($"{GameActions.Position.X:0.0}, {GameActions.Position.Y:0.0}, {GameActions.Position.Z:0.0}");
+    }
+
     /// <summary>One problem does not end a long run: it starts again from the base. Only several in a row without gathering anything do.</summary>
     private async Task Setback(int inARow, string problem, CancellationToken token)
     {
         if (inARow >= MostSetbacks)
-            throw new JobException($"{problem}. That was the {MostSetbacks}th problem in a row, so the farm ended.");
-        runner.Say($"{problem}. Starting the loop again from your base.");
+            throw new JobException($"{problem}. That was the {MostSetbacks}th problem in a row, so this route ended.");
+        runner.Say($"{problem}. Starting the route again from your base.");
         await CloseWindows(token);
         await Runner.Wait(1000 * inARow, token);
     }
@@ -238,7 +299,7 @@ public sealed partial class Jobs
         await Runner.Wait(1000, token);
         await CloseWindows(token);
 
-        // If this fails, the loop finds its own way to the base.
+        // If this fails, the route finds its own way to the base.
         await mover.FollowWay([.. Enumerable.Reverse(shopWay)], false, false, token);
     }
 }

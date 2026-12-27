@@ -54,12 +54,24 @@ public static class Chores
             ? $" Easiest: {l.Catch[0].Name}, around {Place(l.Catch[0])} on the map, with a {l.Catch[0].Restraint}." : string.Empty;
     }
 
+    /// <summary>What the cropland waits for, if there is nothing to do on it now. Null if there is, or if there is no cropland.</summary>
+    public static string? CropsWait(IslandSnapshot s, DateTime utcNow)
+    {
+        var mine = Enumerable.Range(0, s.Crops.Count).Where(i => !s.Crops[i].Cared).ToList();
+        if (mine.Count == 0 || mine.Any(i => s.Crops[i].Type == 0 || s.Crops[i].Growth >= Blossom || s.Crops[i].Water < FullWater))
+            return null;
+        var ripe = mine.Min(i => CropClock.RipeAt(s, i, utcNow)).ToLocalTime();
+        return $"Nothing to do on the cropland until the next harvest: {Count(mine.Count, "plot is", "plots are")} growing. The first is ripe by {ripe.ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))}.";
+    }
+
     public static string Place(WildAnimal animal) => FormattableString.Invariant($"{animal.MapX:0.#}, {animal.MapY:0.#}");
 
     private static string Verb(SupplyLine l) => (l.Source, l.State) switch
     {
         (_, SupplyState.TooLate) => "At risk",
         (_, SupplyState.Replace) => "To replace",
+        (SourceKind.Crop, SupplyState.Later) => "To plant later",
+        (SourceKind.Granary, SupplyState.Later) => "Granaries later",
         (SourceKind.Crop, _) => "To plant",
         (SourceKind.Animal, _) => "To catch",
         _ => "To send for",
@@ -67,7 +79,7 @@ public static class Chores
 
     private static Chore Animals(IslandSnapshot s)
     {
-        var hungry = s.Animals.Count(a => FeedingRules.ShouldFeed(a.Food, a.Mood, a.Cared));
+        var hungry = FeedingRules.Meals(s.Animals, a => (a.Food, a.Mood, a.Cared), id => s.Stock.GetValueOrDefault(id)).Count;
         var leavings = s.Animals.Count(a => a.LeavingsReady && !a.Cared);
         var toCollect = leavings == 0 ? "Nothing to collect" : $"{Count(leavings, "leaving", "leavings")} to collect";
         var tasks = (hungry > 0 ? 1 : 0) + (leavings > 0 ? 1 : 0);

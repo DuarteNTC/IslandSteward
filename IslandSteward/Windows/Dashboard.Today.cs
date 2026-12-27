@@ -189,16 +189,20 @@ public sealed partial class Dashboard
         var lines = plan.Supply.Where(l => withBuildings || l.Needed != DateTime.MaxValue || l.State is SupplyState.DoNow or SupplyState.OnTheWay).ToList();
         Ui.Panel("missing", () =>
         {
-            var open = lines.Any(l => l.State is not (SupplyState.OnTheWay or SupplyState.Closed));
-            Ui.Heading(lines.Count == 0 ? "You have everything the crafts need" : open ? "To do for the planned crafts" : "Everything the crafts still need is on its way");
+            var now = lines.Any(l => l.State is SupplyState.DoNow or SupplyState.Replace or SupplyState.TooLate);
+            Ui.Heading(lines.Count == 0 ? "You have everything the crafts need" : now ? "To do for the planned crafts"
+                : lines.Any(l => l.State == SupplyState.Later) ? "Nothing to do for the planned crafts right now" : "Everything the crafts still need is on its way");
             foreach (var row in lines.Where(l => l.State is not (SupplyState.OnTheWay or SupplyState.Closed)).GroupBy(l => l.Source).OrderBy(g => g.Min(l => l.State)))
             {
+                // A button only where it does something now.
+                var ready = row.Any(l => l.State == SupplyState.DoNow);
+                var late = row.All(l => l.State == SupplyState.TooLate);
                 var (icon, color, title, action, job) = row.Key switch
                 {
                     SourceKind.Animal => (FontAwesomeIcon.Paw, Ui.Orange, "Animals to catch", "Show me", (JobKind?)null),
                     SourceKind.Crop when row.Any(l => l.State == SupplyState.Replace) => (FontAwesomeIcon.Seedling, Ui.Green, "To replace and plant", Chores.FixCrops, JobKind.FixCrops),
-                    SourceKind.Crop => (FontAwesomeIcon.Seedling, Ui.Green, "To plant", "Tend crops", JobKind.Crops),
-                    SourceKind.Granary => (FontAwesomeIcon.Warehouse, Ui.Gold, "From the granaries", "Send granaries", JobKind.Granaries),
+                    SourceKind.Crop => (FontAwesomeIcon.Seedling, Ui.Green, ready ? "To plant" : late ? "Crops at risk" : "To plant after the next harvest", ready ? "Tend crops" : null, JobKind.Crops),
+                    SourceKind.Granary => (FontAwesomeIcon.Warehouse, Ui.Gold, "From the granaries", ready ? "Send granaries" : null, JobKind.Granaries),
                     _ => (FontAwesomeIcon.Leaf, Ui.Blue, "To gather", "Gather", JobKind.Gather),
                 };
                 this.DrawRow(icon, color, title, string.Join("\n", row.Select(l => l.Source == SourceKind.Gather ? $"{l.Lacking} {Name(l)}" : $"{(l.Short > 0 ? l.Short : l.Lacking)} {Name(l)}. {l.Text}")), action, job);
@@ -237,7 +241,7 @@ public sealed partial class Dashboard
         if (job is { } kind)
             this.JobButton(kind, $"{action}##row", new Vector2(width, 34 * Ui.Scale));
         else if (Ui.Button($"{action}##{title}", new Vector2(width, 34 * Ui.Scale)))
-            this.Current = Page.Shopping;
+            this.Current = Page.Pasture;
         ImGui.SetCursorPosY(Math.Max(bottom, ImGui.GetCursorPosY()));
     }
 

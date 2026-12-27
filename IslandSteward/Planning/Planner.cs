@@ -75,14 +75,6 @@ public sealed class Planner(IslandData data)
             step?.Vision ?? "No vision in progress", step?.Objective ?? string.Empty, workshopExp, careExp);
     }
 
-    /// <summary>The Mountain Hollow is open once something that only exists inside has been gathered, or its vision is over.</summary>
-    private bool HollowOpen(IslandSnapshot s) => s.VisionRow > 34 || this.EverHad(s, "Island Coal", "Island Glimshroom", "Island Effervescent Water");
-
-    private bool MotherLodeOpen(IslandSnapshot s) => s.VisionRow > 41 || this.EverHad(s, "Island Yellow Copper Ore", "Island Hawk's Eye Sand");
-
-    // Granaries never bring an item that was not gathered by hand first, so this really proves access.
-    private bool EverHad(IslandSnapshot s, params string[] names) => names.Any(n => !s.LockedItems.Contains(data.Item(n).Row));
-
     private void AddTools(List<Goal> goals, IslandSnapshot s)
     {
         foreach (var tool in data.Tools)
@@ -91,19 +83,21 @@ public sealed class Planner(IslandData data)
             var expansion = Array.FindIndex(Expansions, e => e.ToolKey == tool.Key);
             var used = (expansion >= 0 && s.VillageLevel > expansion)
                 || (tool.Key == 7 && s.CropCareUnlocked) || (tool.Key == 8 && s.AnimalCareUnlocked)
-                || (tool.Key == 15 && this.HollowOpen(s)) || (tool.Key == 19 && this.MotherLodeOpen(s));
-            var blocked = tool.Key switch
-            {
-                13 when FinishedLandmarks(s) < 4 || s.Cabin < 3 || s.Cropland.Level < 3 || s.Pasture.Level < 3
-                    => "Needs four finished landmarks, and cabin, cropland and pasture III",
-                15 when s.VisionRow < 34 => "Comes with the vision \"Delightful Discovery\"",
-                19 when s.VisionRow < 41 => "Comes with the vision \"A Subterranean Investigation\"",
-                _ => s.LockedTools.Contains(tool.Key) ? "Not in the crafting log yet" : null,
-            };
+                || (tool.Key == 15 && Gathering.HollowOpen(s, data)) || (tool.Key == 19 && Gathering.LodeOpen(s, data));
             Add(goals, s, new Goal("Craft " + tool.Name, GoalKind.Tool, tool.Rank, tool.Exp, 0, tool.Materials),
-                used || s.KeyItems.Contains(tool.Key), "Sanctuary Crafting Log", blocked);
+                used || s.KeyItems.Contains(tool.Key), "Sanctuary Crafting Log", WhyLocked(s, tool));
         }
     }
+
+    /// <summary>Why a tool cannot be made although the rank is high enough, or null.</summary>
+    public static string? WhyLocked(IslandSnapshot s, ToolInfo tool) => tool.Key switch
+    {
+        13 when FinishedLandmarks(s) < 4 || s.Cabin < 3 || s.Cropland.Level < 3 || s.Pasture.Level < 3
+            => "Needs four finished landmarks, and cabin, cropland and pasture III",
+        15 when s.VisionRow < 34 => "Comes with the vision \"Delightful Discovery\"",
+        19 when s.VisionRow < 41 => "Comes with the vision \"A Subterranean Investigation\"",
+        _ => s.LockedTools.Contains(tool.Key) ? "Not in the crafting log yet" : null,
+    };
 
     private static void AddExpansions(List<Goal> goals, IslandSnapshot s)
     {
@@ -182,9 +176,9 @@ public sealed class Planner(IslandData data)
 
     private void AddCaves(List<Goal> goals, IslandSnapshot s)
     {
-        Add(goals, s, new Goal("Open the Mountain Hollow", GoalKind.Cave, 12, 0, 0, Nothing), this.HollowOpen(s),
+        Add(goals, s, new Goal("Open the Mountain Hollow", GoalKind.Cave, 12, 0, 0, Nothing), Gathering.HollowOpen(s, data),
             "Take the spelunking tools to the Determined Digger in the mountains", s.KeyItems.Contains(15) ? null : "Craft Mammet-sized Spelunking Tools first");
-        Add(goals, s, new Goal("Open the Mother Lode", GoalKind.Cave, 15, 0, 0, Nothing), this.MotherLodeOpen(s),
+        Add(goals, s, new Goal("Open the Mother Lode", GoalKind.Cave, 15, 0, 0, Nothing), Gathering.LodeOpen(s, data),
             "Take the splendiferous tools to the Determined Digger in the cave", s.KeyItems.Contains(19) ? null : "Craft Splendiferous Spelunking Tools first");
     }
 
@@ -321,7 +315,7 @@ public sealed class Planner(IslandData data)
 
         var tool = data.Tools.FirstOrDefault(t => t.Name == item.Tool);
         var text = string.Join(", ", item.Nodes);
-        if (item.Cave && !(item.Rank < 15 ? this.HollowOpen(s) : this.MotherLodeOpen(s)))
+        if (item.Cave && !(item.Rank < 15 ? Gathering.HollowOpen(s, data) : Gathering.LodeOpen(s, data)))
             return text + (item.Rank < 15 ? " (Mountain Hollow, not open yet)" : " (Mother Lode, not open yet)");
         return tool != null && !s.KeyItems.Contains(tool.Key) ? $"{text} (craft {tool.Name} first)" : text;
     }

@@ -5,9 +5,10 @@ namespace IslandSteward.Data;
 
 /// <summary>An animal that can be caught. The place is the middle of its area, in map coordinates.</summary>
 /// <param name="Leaving">What it drops every day.</param>
+/// <param name="Bonus">What it sometimes drops as well, more often in a better mood.</param>
 /// <param name="Time">Hours of the day in the game, null for always.</param>
 /// <param name="Weather">Null for any.</param>
-public sealed record WildAnimal(int Row, string Name, string Size, string Leaving, float MapX, float MapY, string? Time, string? Weather, bool Cave)
+public sealed record WildAnimal(int Row, string Name, string Size, string Leaving, string Bonus, float MapX, float MapY, string? Time, string? Weather, bool Cave)
 {
     private static List<WildAnimal>? all;
 

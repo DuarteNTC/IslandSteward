@@ -14,12 +14,15 @@ An island has a lot to keep track of: animals to feed, crops to plant, granaries
 
 It only acts when you press a button, and you can stop it at any time.
 
+> [!NOTE]
+> **Built on the work of others.** All farm routes come from [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox) by Ice, the workshop supply data from [Overseas Casuals](https://github.com/Overseas-Casuals/recs-bot-java), and many island facts from the [FFXIV wiki](https://ffxiv.consolegameswiki.com/wiki/Island_Sanctuary). See the [credits](#credits) for everyone.
+
 > [!WARNING]
 > **This is an early version.** Some parts have not been tried in the game yet, see [What works today](#what-works-today). Stay at the keyboard while it runs.
 >
 > Automating play is against the FINAL FANTASY XIV terms of service. Use it at your own risk.
 
-**Contents:** [What it can do](#what-it-can-do) · [Do everything](#how-do-everything-works) · [What works today](#what-works-today) · [Install](#install) · [Commands and settings](#commands-and-settings) · [Questions](#questions) · [For developers](#for-developers) · [Credits](#credits)
+**Contents:** [What it can do](#what-it-can-do) · [Do everything](#how-do-everything-works) · [What works today](#what-works-today) · [Install](#install) · [Commands and settings](#commands-and-settings) · [Questions](#questions) · [For developers](#for-developers) · [Credits](#credits) · [License](#license)
 
 ## What it can do
 
@@ -31,7 +34,7 @@ One page shows your animals, crops, buildings and granaries, next week's crafts,
 
 ### Plan the workshops
 
-It plans this week and the next, hour by hour, for all your workshops. The plan takes into account popularity, supply, the crafts you have unlocked, and the materials you have or can get in time. It sets aside what your next buildings need and can choose your rest days.
+It plans this week and the next, hour by hour, for all your workshops. The plan takes into account popularity, supply (recorded by [Overseas Casuals](https://github.com/Overseas-Casuals/recs-bot-java)), the crafts you have unlocked, and the materials you have or can get in time. It sets aside what your next buildings need and can choose your rest days.
 
 <img src="docs/images/workshops.png" alt="The Workshops page with the week plan and the crafts of each workshop by hour" width="820">
 
@@ -41,7 +44,13 @@ The shopping list follows every material of the planned crafts to where it comes
 
 <img src="docs/images/shopping.png" alt="The Shopping list page with each missing item, its source and the day it is needed" width="820">
 
-### Island quests
+### Choose the best animals
+
+The **Pasture** page works out which animals suit you best. It plans the workshops of the next weeks with different animals, whose items and prices are known in advance, and tells you which ones to catch, where they live and when they are there next. It also shows what each food changes. If planned crafts are waiting for an item, those animals come first. Catching them is up to you.
+
+<img src="docs/images/pasture.png" alt="The Pasture page with the animals to catch, their places and times" width="820">
+
+### Do the island quests
 
 The **Quests** page lists the six island quests with everything each one needs. Once a quest is open, a button does it: it goes to everyone involved, reads on, gives the first answer when asked, and completes it. If a step does not work, it stops and tells you which one. Finished quests stay on the page in green.
 
@@ -49,11 +58,12 @@ The **Quests** page lists the six island quests with everything each one needs. 
 
 ### Farm EXP or items
 
-- **EXP:** go around a loop on the ground, or one on the mountain top once you can fly. It stops at the next rank, after an hour, after a time you set as hh:mm, or when you say so, and shows the EXP per hour. When it reaches that end, it can log you out, close the game or shut down the PC, at once and without asking again.
-- **Items:** choose what you want and how many. It gathers until you have them.
-- **Selling:** it can sell loop items that fill up. This is off by default because it cannot be undone. It keeps the amount you choose and what your workshops and next buildings need.
+- **EXP:** go around a route on the ground, one on the mountain top once you can fly, or any of 22 others. It stops at the next rank, after an hour, after a time you set as hh:mm, or when you say so, and shows the EXP per hour. When it reaches that end, it can log you out, close the game or shut down the PC, at once and without asking again.
+- **Items:** click everything you want and set how many of each, or one number for all. It takes the route that gives most of it, also under water, and gathers until you have them.
+- **Routes:** all 24 come from [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox) by Ice, point by point.
+- **Selling:** while farming EXP it can sell items that fill up. This is off by default because it cannot be undone. It keeps the amount you choose and what your workshops and next buildings need.
 
-<img src="docs/images/farm.png" alt="The Farm EXP page with the ground and flying loops and a list of items to farm" width="820">
+<img src="docs/images/farm.png" alt="The Farm EXP page with the farm routes and the items to farm" width="820">
 
 ### Follow the way to rank 20
 
@@ -86,8 +96,9 @@ flowchart TD
 ```
 
 - If one job fails, it tells you why and goes on with the next.
-- Days whose materials are still missing stay empty, and it tells you which ones.
-- Days that already have crafts stay as they are.
+- It fills empty days even if some materials are still on their way, and tells you what is missing. You can turn that off in the settings.
+- You can run it every day. Days that already have crafts stay as they are, and granary days you have paid for are kept.
+- After collecting, a granary goes on to the next place as soon as it has brought what the planned crafts need. Changing the place is free.
 
 **It asks before it spends cowries.** Granary trips cost 50 cowries a day each, and seeds cost 2 cowries. You see the price first and can say no. You can turn these questions off, and back on in the settings.
 
@@ -95,12 +106,13 @@ It does not ask about materials: upgrades use them, and feed uses up apples. Hov
 
 ## What works today
 
-Version 0.10.0.0, tested on one island at rank 13.
+Version 0.12.2.0, tested on one island at rank 13.
 
 | Part | In the game |
 |---|---|
 | Reading the island, planning and goals | ✅ Works |
 | Collecting leavings and feeding animals | ✅ Works |
+| Choosing animals for the pasture | 🟡 Checked outside the game, not yet confirmed by a full pasture |
 | Sowing and watering | ✅ Works |
 | Choosing the crafts and filling the agenda | ✅ Works |
 | Sending the granaries | ✅ Works |
@@ -110,8 +122,9 @@ Version 0.10.0.0, tested on one island at rank 13.
 | Replacing plants the crafts do not need | 🧪 Not tried yet |
 | Harvesting | 🧪 Not tried yet |
 | Finishing buildings and landmarks | ✅ Works for workshops, landmarks not tried yet |
-| Farming EXP | ✅ The flying loop works, also with selling in between. The loop on the ground is not tried yet |
-| Farming items | 🧪 Not tried yet |
+| Skipping the scene when a building is finished | 🧪 Not tried yet |
+| Farming EXP | ✅ The flying route works, also with selling in between. The other routes are not tried yet for EXP |
+| Farming items | 🟡 Works under water on the Jellyfish and Coral route. It got stuck once in ten minutes and started again from the base. The routes on the ground and in the caves are not tried yet |
 | Logging out after farming | ✅ Works |
 | Closing the game or shutting down the PC after farming | 🧪 Not tried yet |
 | Selling | ✅ Works |
@@ -128,18 +141,19 @@ You need:
 - The [vnavmesh](https://github.com/awgil/ffxiv_navmesh) plugin, which finds the way for your character. Without it you can still see the plans.
 - Your own Island Sanctuary
 
-There is **no ready-made download yet**, so for now you build it yourself:
+Then:
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Git](https://git-scm.com/).
-2. Get the code and build it:
+1. In the game, open `/xlsettings` > **Experimental**.
+2. Under **Custom Plugin Repositories**, add both links, press **+** after each one, and save:
    ```
-   git clone https://github.com/DuarteNTC/IslandSteward.git
-   cd IslandSteward
-   dotnet build IslandSteward.slnx
+   https://raw.githubusercontent.com/DuarteNTC/IslandSteward/main/repo.json
+   https://puni.sh/api/repository/veyn
    ```
-3. In the game, open `/xlsettings` > **Experimental**. Under **Dev Plugin Locations**, add the full path of `IslandSteward\IslandSteward\bin\x64\Debug\IslandSteward.dll`, press **+** and save.
-4. Open `/xlplugins` > **Dev Tools** > **Installed Dev Plugins** and turn on **Island Steward**.
-5. Travel to your island. The window opens by itself.
+   The second one is the repository of vnavmesh. Skip it if you already have that plugin.
+3. Open `/xlplugins`, search for **Island Steward** and **vnavmesh**, and install both.
+4. Travel to your island. The window opens by itself.
+
+If Island Steward is not in the list, look at the [releases](https://github.com/DuarteNTC/IslandSteward/releases). If there is none yet, you can build it yourself, see [For developers](#for-developers).
 
 The first job that needs to walk may wait a few minutes while vnavmesh makes a map of your island. This happens again when your buildings change.
 
@@ -156,6 +170,7 @@ In the settings you can choose:
 - whether the window opens when you arrive
 - whether you ride the company chocobo or a random mount
 - whether it flies when the island allows it
+- whether it skips the scene when a building or landmark is finished
 - whether it picks next week's rest days
 - whether it fills the agenda before all materials are there (they are only used when a craft starts)
 - how long the granaries go out for, from 1 to 7 days
@@ -199,12 +214,16 @@ Press **Stop** or type `/steward stop`. Then [open an issue](https://github.com/
 
 ### Build and test
 
-This needs the .NET 10 SDK and a game started at least once through XIVLauncher.
+This needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), [Git](https://git-scm.com/), and a game started at least once through XIVLauncher.
 
 ```
+git clone https://github.com/DuarteNTC/IslandSteward.git
+cd IslandSteward
 dotnet build IslandSteward.slnx
 dotnet run -c Release --project tools/Checks
 ```
+
+To load your own build, open `/xlsettings` > **Experimental**, add the full path of `IslandSteward\IslandSteward\bin\x64\Debug\IslandSteward.dll` under **Dev Plugin Locations**, press **+** and save. Then turn it on in `/xlplugins` > **Dev Tools** > **Installed Dev Plugins**. Turn off the installed copy first.
 
 To print the plan for a real island, pass the snapshot the plugin saved:
 
@@ -214,16 +233,47 @@ dotnet run -c Release --project tools/Checks -- "%AppData%\XIVLauncher\pluginCon
 
 ### Release
 
-Raise `<Version>` in `IslandSteward/IslandSteward.csproj` and push a matching tag, such as `v0.6.0.0`. GitHub Actions then builds the plugin, creates the release and updates `repo.json`. A tag such as `testing-v0.6.1.0` makes a testing release.
+Raise `<Version>` in `IslandSteward/IslandSteward.csproj` and push a matching tag, such as `v0.12.2.0`. GitHub Actions then builds the plugin, creates the release and updates `repo.json`. A tag such as `testing-v0.12.3.0` makes a testing release.
 
 </details>
 
 ## Credits
 
-- [Overseas Casuals](https://github.com/Overseas-Casuals/recs-bot-java): the workshop supply peaks for each season
-- [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox): the two EXP loops, with their exact spots and paths (its licence is AGPL-3.0)
-- [visland](https://github.com/awgil/ffxiv_visland): showed how island windows and workshops can be controlled
-- [vnavmesh](https://github.com/awgil/ffxiv_navmesh): finds the paths
-- [Dalamud](https://github.com/goatcorp/Dalamud) and [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs): make plugins like this possible
+Island Steward would not exist without these people and projects. Thank you!
+
+### Used directly
+
+These are parts of the plugin that others made. The data was taken over as it is and only brought into the plugin's own format.
+
+| From | What it is here | Where | License |
+|---|---|---|---|
+| [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox) by Ice | All 24 farm routes and the way to the export shop: every point, spot and stop | [`farm-routes.json`](IslandSteward/Data/farm-routes.json) | AGPL-3.0 |
+| [Overseas Casuals](https://github.com/Overseas-Casuals/recs-bot-java) | The day each workshop craft peaks, for 100 seasons | [`workshop.json`](IslandSteward/Data/workshop.json) | None stated |
+| [FINAL FANTASY XIV Online Wiki](https://ffxiv.consolegameswiki.com/wiki/Island_Sanctuary) and its editors | EXP values, ranks, where items come from, and where and when animals appear | [`island.json`](IslandSteward/Data/island.json), [`animals.json`](IslandSteward/Data/animals.json), [`places.json`](IslandSteward/Data/places.json) | See the wiki |
+| The game files of FINAL FANTASY XIV | Names, recipes, prices, popularity and positions | The same files | © SQUARE ENIX |
+
+If you made one of these and want something changed or removed, please [open an issue](https://github.com/DuarteNTC/IslandSteward/issues).
+
+### Needed to run
+
+- [vnavmesh](https://github.com/awgil/ffxiv_navmesh) by veyn: finds the paths and moves the character
+- [Dalamud](https://github.com/goatcorp/Dalamud) and [XIVLauncher](https://github.com/goatcorp/FFXIVQuickLauncher) by goatcorp: make plugins possible
+- [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs) and [Lumina](https://github.com/NotAdam/Lumina): read the game's memory and files
+- [SamplePlugin](https://github.com/goatcorp/SamplePlugin), [DalamudPackager](https://github.com/goatcorp/DalamudPackager) and [build-dalamud-plugin](https://github.com/redstrate/build-dalamud-plugin): showed how to set up, build and release a plugin
+
+### Learned from
+
+Reading these projects and guides showed how things work.
+
+- [visland](https://github.com/awgil/ffxiv_visland) by veyn: how the island's windows, granaries, workshops and export shop are controlled
+- [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox) by Ice: how gathering, tools and Isle Return are used
+- [Explorer's Icebox Plus](https://github.com/kaldigo/ExplorersIceboxPlus) by kaldigo: how long routes take
+- [WorkshopOptimizerPlugin](https://github.com/belzaru17/WorkshopOptimizerPlugin) by belzaru17, [AutoMammetHQ](https://github.com/Cholik/AutoMammetHQ) by Cholik, and [ffxiv-island-sanctuary](https://github.com/ban-lee/ffxiv-island-sanctuary) by ban-lee: how the workshop agenda and the value of crafts work
+- [TextAdvance](https://github.com/NightmareXIV/TextAdvance) and [ECommons](https://github.com/NightmareXIV/ECommons) by NightmareXIV: how quest windows, item requests and scenes are handled
+- Pasture guides by [FFXIV Guild](https://ffxivguild.com/ffxiv-island-sanctuary-pasture-animals-guide/) ([best animals](https://ffxivguild.com/ffxiv-island-sanctuary-best-animal-setup-pasture/)) and [TechRaptor](https://techraptor.net/gaming/guides/final-fantasy-xiv-island-sanctuary-animal-guide): food, mood and animals
+
+## License
+
+Island Steward is free software under the [GNU Affero General Public License v3.0](LICENSE), the same license as Explorer's Icebox, whose routes it contains. The license does not cover what belongs to others: the data from Overseas Casuals and the wiki, and the names and data of the game.
 
 Island Steward is a fan project and is not affiliated with Square Enix. FINAL FANTASY XIV © SQUARE ENIX.

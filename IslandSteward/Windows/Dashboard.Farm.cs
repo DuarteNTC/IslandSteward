@@ -19,9 +19,7 @@ public sealed partial class Dashboard
     private static readonly (FarmAfter After, string Text)[] FarmAfters =
         [(FarmAfter.Nothing, "Do nothing"), (FarmAfter.LogOut, "Log out"), (FarmAfter.CloseGame, "Close the game"), (FarmAfter.ShutDown, "Shut down the PC")];
 
-    private AgendaPlanner? farmPlanner; // made on first use: the host has no data yet when the window is created
-    private string? farmItem;
-    private int farmGoal = 100;
+    private int farmGoal = 500; // for the whole list at once
     private string? farmTime; // while it is being typed
 
     private void DrawFarm()
@@ -35,13 +33,15 @@ public sealed partial class Dashboard
     {
         var farm = host.Farm;
         Ui.Heading("Farm EXP");
-        Ui.Note("Pick a loop. Your character goes around it and gathers everything on the way.");
+        Ui.Note("Pick a route. Your character goes around it and gathers everything on the way. All routes are from Explorer's Icebox, by Ice.");
 
         var gap = ImGui.GetStyle().ItemSpacing.X;
         var width = MathF.Floor((ImGui.GetContentRegionAvail().X - gap) / 2);
-        this.LoopCard(Farming.Ground, FontAwesomeIcon.ShoePrints, Ui.Green, width, !farm.Air, () => farm.Air = false);
+        var chosen = Farming.Chosen(farm);
+        this.RouteCard(FarmRoute.Ground, "Clay and sand, east of your base", FontAwesomeIcon.ShoePrints, Ui.Green, width, chosen);
         ImGui.SameLine();
-        this.LoopCard(Farming.Air, FontAwesomeIcon.Feather, Ui.Blue, width, farm.Air, () => farm.Air = true);
+        this.RouteCard(FarmRoute.Air, "Quartz, on top of the mountain", FontAwesomeIcon.Feather, Ui.Blue, width, chosen);
+        this.DrawOtherRoutes(chosen);
 
         this.DrawFarmEnd(farm);
 
@@ -52,7 +52,7 @@ public sealed partial class Dashboard
             host.SaveFarm();
         }
 
-        Ui.Tooltip("When one item reaches 999, it goes to the export shop, sells the extra items of this loop, and comes back. Selling cannot be undone.");
+        Ui.Tooltip("When one item reaches 999, it goes to the export shop, sells the extra items of this route, and comes back. Selling cannot be undone.");
         if (farm.Sell)
         {
             ImGui.SameLine(0, 18 * Ui.Scale);
@@ -162,118 +162,215 @@ public sealed partial class Dashboard
         return result;
     }
 
-    private void LoopCard(FarmLoop loop, FontAwesomeIcon icon, Vector4 color, float width, bool on, Action pick)
+    private void RouteCard(string name, string description, FontAwesomeIcon icon, Vector4 color, float width, FarmRoute chosen)
     {
-        var lacks = Farming.Lacks(loop, this.Snapshot, host.Data);
-        Ui.Box("loop" + loop.Name, "loopcards", width, on ? Ui.Raised : Ui.Side, () =>
+        var on = chosen.Name == name;
+        var lacks = Farming.Lacks(FarmRoute.All.First(r => r.Name == name), this.Snapshot, host.Data);
+        Ui.Box("loop" + name, "loopcards", width, on ? Ui.Raised : Ui.Side, () =>
         {
             Ui.Tile(icon, color, 34);
             using (ImRaii.Group())
             using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 2)))
             {
-                Ui.Heading(loop.Name);
-                Ui.Note(loop.Description);
+                Ui.Heading(name);
+                Ui.Note(description);
                 Ui.Note(lacks ?? "Open", lacks == null ? Ui.Good : Ui.Warn);
             }
 
             var height = 34 * Ui.Scale;
             Ui.ToBottom("loopcards", height);
-            if (Ui.Button((on ? "Picked" : "Pick") + "##" + loop.Name, new Vector2(ImGui.GetContentRegionAvail().X, height)) && !on)
+            if (Ui.Button((on ? "Picked" : "Pick") + "##" + name, new Vector2(ImGui.GetContentRegionAvail().X, height)) && !on)
             {
-                pick();
+                host.Farm.Air = name == FarmRoute.Air;
+                host.Farm.Route = null;
                 host.SaveFarm();
             }
         });
     }
 
-    private void DrawFarmItems() => Ui.Panel("farmitems", () =>
+    /// <summary>The routes that were not made for EXP. Every spot gives EXP, so they work as well.</summary>
+    private void DrawOtherRoutes(FarmRoute chosen)
     {
-        Ui.Heading("Farm the items you want");
-        this.farmPlanner ??= new AgendaPlanner(host.Data, host.Workshops);
-        var open = host.Data.Items.Where(i => i.Nodes.Count > 0 && this.farmPlanner.CanGather(this.Snapshot, i)).OrderBy(i => i.Name).ToList();
-        var later = host.Data.Items.Count(i => i.Nodes.Count > 0) - open.Count;
-        Ui.Note("Add items and how many you want to have." + (later > 0 ? $" {later} more items cannot be farmed yet." : string.Empty));
-
-        var gaps = ImGui.GetStyle().ItemSpacing.X * 3;
-        var others = ImGui.CalcTextSize("until I have").X + (110 * Ui.Scale) + ImGui.CalcTextSize("Add").X + (ImGui.GetStyle().FramePadding.X * 2) + gaps;
-        ImGui.SetNextItemWidth(Math.Clamp(ImGui.GetContentRegionAvail().X - others, 90 * Ui.Scale, 230 * Ui.Scale));
-        using (var list = ImRaii.Combo("##item", this.farmItem == null ? "Choose an item" : Planner.Short(this.farmItem), ImGuiComboFlags.HeightLarge))
+        var others = FarmRoute.All.Where(r => r.Name is not (FarmRoute.Ground or FarmRoute.Air)).ToList();
+        var picked = others.Contains(chosen);
+        ImGui.SetNextItemWidth(Math.Min(ImGui.GetContentRegionAvail().X, 420 * Ui.Scale));
+        using (var list = ImRaii.Combo("##route", picked ? this.RouteText(chosen) : $"Or one of {others.Count} other routes", ImGuiComboFlags.HeightLarge))
         {
             if (list)
             {
-                foreach (var item in open)
-                    this.FarmOption(item);
+                foreach (var route in others)
+                {
+                    var lacks = Farming.Lacks(route, this.Snapshot, host.Data);
+                    using (ImRaii.Disabled(lacks != null))
+                    {
+                        if (ImGui.Selectable(this.RouteText(route), route == chosen))
+                        {
+                            host.Farm.Route = route.Name;
+                            host.SaveFarm();
+                        }
+                    }
+
+                    if (lacks != null)
+                        Ui.Tooltip(lacks + ".");
+                }
             }
         }
 
-        ImGui.SameLine();
-        ImGui.Text("until I have");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(110 * Ui.Scale);
-        if (ImGui.InputInt("##goal", ref this.farmGoal, 50))
-            this.farmGoal = Math.Clamp(this.farmGoal, 1, MostItems);
-        ImGui.SameLine();
-        using (ImRaii.Disabled(this.farmItem == null))
-        {
-            if (ImGui.Button("Add"))
-            {
-                host.Farm.Items[this.farmItem!] = this.farmGoal;
-                this.farmItem = null;
-                host.SaveFarm();
-            }
-        }
-
-        if (host.Farm.Items.Count == 0)
-            return;
-        this.DrawFarmList();
-        var todo = host.Farm.Items.Any(t => this.InStock(t.Key) < t.Value && open.Any(i => i.Name == t.Key));
-        using (ImRaii.Disabled(!todo))
-            this.JobButton(JobKind.FarmItems, todo ? "Start farming items" : "All goals reached", new Vector2(Ui.WidthOf("Start farming items", true), 40 * Ui.Scale), todo, FontAwesomeIcon.Play);
-    });
-
-    private void FarmOption(ItemInfo item)
-    {
-        this.ItemIcon(item.Id);
-        if (ImGui.Selectable($"{Planner.Short(item.Name)}  ({this.InStock(item.Name)})##{item.Id}", this.farmItem == item.Name))
-        {
-            this.farmItem = item.Name;
-            this.farmGoal = Math.Min(MostItems, this.InStock(item.Name) + 100);
-        }
-
-        Ui.Tooltip("From: " + string.Join(", ", item.Nodes));
+        if (picked && Farming.Lacks(chosen, this.Snapshot, host.Data) is { } missing)
+            Ui.Note(missing, Ui.Warn);
     }
 
-    private void DrawFarmList()
+    private string RouteText(FarmRoute route) => $"{route.Name} ({Farming.Kind(route, host.Data)})";
+
+    private void DrawFarmItems() => Ui.Panel("farmitems", () =>
     {
-        using var table = ImRaii.Table("farmlist", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
-        if (!table)
-            return;
-        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1);
-        ImGui.TableSetupColumn("Have / goal", ImGuiTableColumnFlags.WidthFixed, 92 * Ui.Scale);
-        ImGui.TableSetupColumn("Progress", ImGuiTableColumnFlags.WidthStretch, 1);
-        ImGui.TableSetupColumn("##remove", ImGuiTableColumnFlags.WidthFixed, 74 * Ui.Scale);
-        ImGui.TableHeadersRow();
-        string? remove = null;
-        foreach (var (name, goal) in host.Farm.Items)
+        Ui.Heading("Farm the items you want");
+        var all = Gathering.Items(host.Data).Select(i => (Item: i, Missing: Gathering.Missing(this.Snapshot, i, host.Data))).OrderBy(x => Planner.Short(x.Item.Name)).ToList();
+        var open = all.Where(x => Gathering.CanFarm(this.Snapshot, x.Item, host.Data)).ToList();
+        Ui.Note("Click every item you want. Click it again to take it off your list. The number behind each item is what you have now.");
+
+        // The list is below the items, so they stay where they are while you click one after the other.
+        this.FarmGrid($"Ready to farm ({open.Count})", open);
+        if (host.Farm.Items.Count > 0)
         {
-            var have = this.InStock(name);
-            ImGui.TableNextColumn();
-            this.ItemIcon(host.Data.Item(name).Id);
-            ImGui.TextWrapped(Planner.Short(name));
-            ImGui.TableNextColumn();
-            ImGui.TextColored(have >= goal ? Ui.Good : Ui.Accent, $"{have} / {goal}");
-            ImGui.TableNextColumn();
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (6 * Ui.Scale));
-            Ui.Bar((float)have / goal, 8);
-            ImGui.TableNextColumn();
-            if (ImGui.SmallButton("Remove##" + name))
-                remove = name;
+            ImGui.Spacing();
+            ImGui.TextUnformatted($"Your list ({host.Farm.Items.Count})");
+            this.DrawFarmList();
+            var todo = host.Farm.Items.Count(t => this.InStock(t.Key) < t.Value && open.Any(x => x.Item.Name == t.Key));
+            var text = todo switch { 0 => "All goals reached", 1 => "Start farming 1 item", _ => $"Start farming {todo} items" };
+            using (ImRaii.Disabled(todo == 0))
+                this.JobButton(JobKind.FarmItems, text, new Vector2(Ui.WidthOf("Start farming 48 items", true), 40 * Ui.Scale), todo > 0, FontAwesomeIcon.Play);
         }
 
-        if (remove == null)
+        this.FarmGrid("Under water. The routes there need flying", [.. all.Where(x => x.Missing.Count == 0 && !open.Contains(x))]);
+        this.FarmGrid("Not yet. Hover over an item to see what you need", [.. all.Where(x => x.Missing.Count > 0)]);
+    });
+
+    /// <summary>Items side by side, as many columns as fit. Items that cannot be farmed are grey, and say why when the mouse is over them.</summary>
+    private void FarmGrid(string title, List<(ItemInfo Item, List<Requirement> Missing)> items)
+    {
+        if (items.Count == 0)
             return;
-        host.Farm.Items.Remove(remove);
-        host.SaveFarm();
+        ImGui.Spacing();
+        ImGui.TextUnformatted(title);
+        var columns = Math.Clamp((int)(ImGui.GetContentRegionAvail().X / (185 * Ui.Scale)), 1, 6);
+        using var table = ImRaii.Table(title, columns, ImGuiTableFlags.SizingStretchSame);
+        if (!table)
+            return;
+        foreach (var (item, missing) in items)
+        {
+            var open = Gathering.CanFarm(this.Snapshot, item, host.Data);
+            var listed = host.Farm.Items.ContainsKey(item.Name);
+            ImGui.TableNextColumn();
+            using var id = ImRaii.PushId((int)item.Id);
+            var start = ImGui.GetCursorPos();
+            using (ImRaii.Disabled(!open))
+            {
+                if (ImGui.Selectable("##pick", listed, ImGuiSelectableFlags.None, new Vector2(0, ImGui.GetTextLineHeight() * 1.2f)))
+                {
+                    if (!host.Farm.Items.Remove(item.Name))
+                        host.Farm.Items[item.Name] = Math.Min(MostItems, this.InStock(item.Name) + 100);
+                    host.SaveFarm();
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                Ui.Tooltip(this.FarmHelp(item, missing));
+            ImGui.SetCursorPos(start);
+            this.ItemIcon(item.Id);
+            var stock = $"  {this.InStock(item.Name)}";
+            using (ImRaii.PushColor(ImGuiCol.Text, listed ? Ui.Accent : open ? Ui.Text : Ui.Muted))
+                ImGui.TextUnformatted(Ui.Fit(Planner.Short(item.Name), ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(stock).X));
+            ImGui.SameLine(0, 0);
+            ImGui.TextDisabled(stock);
+        }
+    }
+
+    private string FarmHelp(ItemInfo item, List<Requirement> missing)
+    {
+        var text = $"{item.Name}\nFrom: {string.Join(", ", item.Nodes)}";
+        if (missing.Count > 0)
+            return $"{text}\n\nWhat you still need:\n" + string.Join("\n", missing.Select(m => $"- {m.Text}. {m.Hint}."));
+        if (!Gathering.CanFarm(this.Snapshot, item, host.Data))
+            return text + "\n\nYou can dive and gather it yourself. The route there begins in the air, so it needs flying first.";
+        var route = Farming.Best(new Dictionary<string, int> { [item.Name] = 100 }, this.Snapshot, host.Data, FarmRoute.All);
+        return route == null ? text : $"{text}\nRoute: {this.RouteText(route)}";
+    }
+
+    /// <summary>The picked items with a goal for each, and one goal for all of them.</summary>
+    private void DrawFarmList()
+    {
+        var goalWidth = 110 * Ui.Scale;
+        string? remove = null;
+        (string Name, int Goal)? change = null;
+        using (var table = ImRaii.Table("farmlist", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH))
+        {
+            if (!table)
+                return;
+            ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1);
+            ImGui.TableSetupColumn("Have", ImGuiTableColumnFlags.WidthFixed, 44 * Ui.Scale);
+            ImGui.TableSetupColumn("Until I have", ImGuiTableColumnFlags.WidthFixed, goalWidth);
+            ImGui.TableSetupColumn("Progress", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+            ImGui.TableSetupColumn("##remove", ImGuiTableColumnFlags.WidthFixed, 74 * Ui.Scale);
+            ImGui.TableHeadersRow();
+            foreach (var (name, goal) in host.Farm.Items)
+            {
+                using var id = ImRaii.PushId(name);
+                var have = this.InStock(name);
+                ImGui.TableNextColumn();
+                this.ItemIcon(host.Data.Item(name).Id);
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextWrapped(Planner.Short(name));
+                ImGui.TableNextColumn();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(have >= goal ? Ui.Good : Ui.Accent, have.ToString());
+                ImGui.TableNextColumn();
+                ImGui.SetNextItemWidth(goalWidth);
+                var wanted = goal;
+                if (ImGui.InputInt("##goal", ref wanted, 50))
+                    change = (name, Math.Clamp(wanted, 1, MostItems));
+                if (ImGui.IsItemDeactivatedAfterEdit())
+                    host.SaveFarm();
+                ImGui.TableNextColumn();
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (9 * Ui.Scale));
+                Ui.Bar((float)have / goal, 8);
+                ImGui.TableNextColumn();
+                if (ImGui.Button("Remove"))
+                    remove = name;
+            }
+        }
+
+        if (change is { } c)
+            host.Farm.Items[c.Name] = c.Goal;
+        if (remove != null)
+        {
+            host.Farm.Items.Remove(remove);
+            host.SaveFarm();
+        }
+
+        if (host.Farm.Items.Count < 2)
+            return;
+        ImGui.AlignTextToFramePadding();
+        ImGui.Text("Same for all");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(goalWidth);
+        if (ImGui.InputInt("##all", ref this.farmGoal, 50))
+            this.farmGoal = Math.Clamp(this.farmGoal, 1, MostItems);
+        ImGui.SameLine();
+        if (ImGui.Button("Set"))
+        {
+            foreach (var name in host.Farm.Items.Keys.ToList())
+                host.Farm.Items[name] = this.farmGoal;
+            host.SaveFarm();
+        }
+
+        Ui.Tooltip("Gives every item in your list this goal.");
+        ImGui.SameLine();
+        if (ImGui.Button("Clear list"))
+        {
+            host.Farm.Items.Clear();
+            host.SaveFarm();
+        }
     }
 
     private int InStock(string item) => this.Snapshot.Stock.GetValueOrDefault(host.Data.Item(item).Id);

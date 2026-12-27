@@ -21,7 +21,7 @@ public static unsafe class IslandReader
         return manager != null && manager->IsPlayerInSanctuary && manager->IslandState.CanEditIsland && manager->IslandState.CurrentRank > 0;
     }
 
-    public static IslandSnapshot? Read(IslandData data, WorkshopWeek week, bool granariesKnown)
+    public static IslandSnapshot? Read(IslandData data, WorkshopWeek week)
     {
         var inventory = InventoryManager.Instance();
         var quests = QuestManager.Instance();
@@ -68,7 +68,7 @@ public static unsafe class IslandReader
             Workshops = ReadBuildings((byte*)&manager->IslandState.Workshops, 4),
             Granaries = ReadBuildings((byte*)&manager->IslandState.Granaries, 2),
             Landmarks = landmarks,
-            GranariesKnown = granariesKnown || GameActions.GranaryLoaded || HasRuns(manager->GranariesState),
+            GranariesKnown = GameActions.GranaryLoaded || HasRuns(manager->GranariesState),
             GranaryRuns = ReadGranaryRuns(manager->GranariesState),
             Crops = ReadCrops(manager->FarmState, manager->GetFarmSlotCount()),
             Animals = ReadAnimals(manager->PastureHandler),

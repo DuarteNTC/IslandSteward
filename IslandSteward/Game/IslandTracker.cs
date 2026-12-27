@@ -26,6 +26,10 @@ public sealed class IslandTracker : IDisposable
     private string plannedFor = string.Empty;
     private DateTime plannedAt;
     private CancellationTokenSource? planning;
+    private CancellationTokenSource? choosing;
+    private string chosenFor = string.Empty;
+    private DateTime weatherWrongSince = DateTime.MaxValue;
+    private bool weatherLogged;
 
     public IslandTracker()
     {
@@ -53,6 +57,12 @@ public sealed class IslandTracker : IDisposable
 
     public bool Calculating => this.planning != null;
 
+    /// <summary>The best animals for the crafts of the agenda and of later weeks. Comes some seconds after the agenda.</summary>
+    public PasturePlan? Pasture { get; private set; }
+
+    /// <summary>False after the game showed other weather than was calculated.</summary>
+    public bool ForecastWorks { get; private set; } = true;
+
     /// <summary>True while the snapshot is being refreshed, false when it is the saved one from the last visit.</summary>
     public bool Live { get; private set; }
 
@@ -62,6 +72,7 @@ public sealed class IslandTracker : IDisposable
     {
         Plugin.Framework.Update -= this.OnUpdate;
         this.planning?.Cancel();
+        this.choosing?.Cancel();
     }
 
     /// <summary>What vnavmesh's map of the island depends on.</summary>
@@ -106,6 +117,7 @@ public sealed class IslandTracker : IDisposable
                     {
                         this.Agenda = agenda;
                         this.planning = null;
+                        this.ChooseAnimals();
                     }
 
                     result.TrySetResult(agenda);
@@ -124,6 +136,70 @@ public sealed class IslandTracker : IDisposable
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Island Steward agenda" };
         thread.Start();
         return result.Task;
+    }
+
+    /// <summary>Works out the best animals in the background, if something changed that matters for them.</summary>
+    private void ChooseAnimals()
+    {
+        if (this.Snapshot is not { } s || this.Plan is not { } plan || this.Agenda is not { } agenda)
+            return;
+        var key = string.Join('|', WorkshopData.SeasonNumber(DateTime.UtcNow), s.Rank, s.VisionRow, s.Pasture.Level, s.CanFly, JsonSerializer.Serialize(new
+        {
+            Workshops = s.Workshops.Select(w => w.Level), Granaries = s.Granaries.Select(g => g.Level), Landmarks = s.Landmarks.Count(l => l.Id != 0 && !l.Constructing),
+            Plots = s.Crops.Count, Tools = s.KeyItems.Count, Animals = s.Animals.Select(a => $"{a.Type} {a.Mood}"),
+            Waiting = agenda.Supply.Where(l => l.Source == SourceKind.Animal).Select(l => $"{l.Item} {l.CatchCount}"),
+        }));
+        if (key == this.chosenFor)
+            return;
+
+        this.chosenFor = key;
+        this.choosing?.Cancel();
+        var source = this.choosing = new CancellationTokenSource();
+        new Thread(() =>
+        {
+            try
+            {
+                var pasture = new AgendaPlanner(this.Data, this.Workshops).BuildPasture(s, plan, agenda, DateTime.UtcNow, source.Token);
+                Plugin.Framework.RunOnTick(() =>
+                {
+                    if (this.choosing == source)
+                        this.Pasture = pasture;
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer calculation replaced it.
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Error(ex, "Could not choose the animals");
+            }
+        }) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "Island Steward pasture" }.Start();
+    }
+
+    /// <summary>Compares the calculated weather with the real one. The change itself can take the game a moment.</summary>
+    private void CheckWeather(DateTime now)
+    {
+        var (real, calculated) = (GameActions.WeatherName, SkyClock.Weather(SkyClock.Hour(now)));
+        if (real.Length == 0)
+            return;
+        if (!this.weatherLogged)
+            Plugin.Log.Information($"Weather on the island: {real}, calculated: {calculated}");
+        this.weatherLogged = true;
+        if (real.Equals(calculated, StringComparison.OrdinalIgnoreCase))
+        {
+            this.weatherWrongSince = DateTime.MaxValue;
+            this.ForecastWorks = true;
+        }
+        else if (this.weatherWrongSince == DateTime.MaxValue)
+        {
+            this.weatherWrongSince = now;
+        }
+        else if (this.ForecastWorks && now - this.weatherWrongSince > TimeSpan.FromMinutes(2))
+        {
+            this.ForecastWorks = false;
+            Plugin.Log.Warning($"The weather is {real}, but {calculated} was calculated. Times for animals are hidden.");
+        }
     }
 
     private void OnUpdate(IFramework framework)
@@ -157,21 +233,27 @@ public sealed class IslandTracker : IDisposable
             this.Snapshot = null;
             this.Plan = null;
             this.Agenda = null;
+            this.Pasture = null;
+            this.choosing?.Cancel();
+            this.chosenFor = string.Empty;
             this.plannedFor = string.Empty;
             this.savedJson = string.Empty;
             if (id != 0)
                 this.LoadSaved();
         }
 
-        var snapshot = id == 0 ? null : IslandReader.Read(this.Data, this.Snapshot?.Week ?? new WorkshopWeek(), this.Live && this.Snapshot?.GranariesKnown == true);
+        var snapshot = id == 0 ? null : IslandReader.Read(this.Data, this.Snapshot?.Week ?? new WorkshopWeek());
         var arrived = snapshot != null && !this.Live;
         this.Live = snapshot != null;
         if (snapshot == null)
             return;
 
+        if (!snapshot.GranariesKnown && this.Snapshot is { GranariesKnown: true } last)
+            snapshot = snapshot with { GranariesKnown = true, GranaryRuns = Spending.Carry(last.GranaryRuns, last.TakenAt.ToUniversalTime(), now) };
         snapshot = snapshot with { Sown = CropClock.Carry(this.Snapshot?.Sown ?? [], snapshot.Crops, now) };
         this.Snapshot = snapshot;
         this.Plan = this.planner.Build(snapshot);
+        this.CheckWeather(now);
         if (arrived)
             this.Arrived?.Invoke();
         if (now >= this.nextSave)

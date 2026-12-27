@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using IslandSteward.Data;
 using IslandSteward.Game;
 
@@ -15,8 +16,11 @@ public enum FarmAfter { Nothing, LogOut, CloseGame, ShutDown }
 /// <summary>What the player chose on the farm page. Saved with the settings.</summary>
 public sealed class FarmSettings
 {
-    /// <summary>The loop on the mountain top instead of the one on the ground.</summary>
+    /// <summary>The route on the mountain top instead of the one on the ground.</summary>
     public bool Air { get; set; }
+
+    /// <summary>Name of another route to farm EXP on, instead of these two.</summary>
+    public string? Route { get; set; }
 
     public FarmEnd End { get; set; }
 
@@ -35,20 +39,13 @@ public sealed class FarmSettings
     public Dictionary<string, int> Items { get; set; } = [];
 }
 
-/// <param name="Main">The item the loop is made for. Its rank and tool decide whether the loop is open.</param>
-public sealed record FarmLoop(string Name, string Description, string Main, int Rank, bool NeedsFlying, uint[] Spots);
-
-/// <summary>
-/// Closed loops of 11 spots. A spot comes back after ten others were gathered, so nobody ever waits.
-/// The spots and the exact way between them are the two EXP routes of Explorer's Icebox, see Data.FarmRoute.
-/// </summary>
+/// <summary>Rules for farming on the routes in Data.FarmRoute.</summary>
 public static class Farming
 {
-    public static readonly FarmLoop Ground = new("On the ground", "Clay and sand, east of your base", "Island Clay", 5, false,
-        [9443256, 9408596, 9408595, 9444575, 9408597, 9408598, 9444574, 9408594, 9405329, 9406597, 9291403]);
+    /// <summary>With fewer spots than this a round does not bring back its first one: that takes ten others.</summary>
+    public const int FewestSpots = 11;
 
-    public static readonly FarmLoop Air = new("By flying", "Quartz, on top of the mountain", "Island Quartz", 10, true,
-        [9406625, 9406629, 9406640, 9406626, 9406636, 9406642, 9406639, 9406627, 9406628, 9406641, 9406638]);
+    private const float FootSpeed = 6, MountSpeed = 10, FlySpeed = 20, SecondsPerSpot = 4;
 
     public const int MostMinutes = (24 * 60) - 1;
 
@@ -81,18 +78,69 @@ public static class Farming
         return minutes >= 60 ? $"{minutes / 60} h {minutes % 60} min left" : $"{minutes} min left";
     }
 
-    public static FarmLoop Chosen(FarmSettings settings) => settings.Air ? Air : Ground;
+    public static FarmRoute Chosen(FarmSettings settings) =>
+        FarmRoute.All.FirstOrDefault(r => r.Name == settings.Route) ?? FarmRoute.All.First(r => r.Name == (settings.Air ? FarmRoute.Air : FarmRoute.Ground));
 
-    /// <summary>What the player still needs for a loop, or null if it is open.</summary>
-    public static string? Lacks(FarmLoop loop, IslandSnapshot s, IslandData data)
+    /// <summary>What a stop gives. Empty for a place to pass.</summary>
+    public static IEnumerable<ItemInfo> ItemsAt(RouteStop stop, IslandData data) => stop.Node == 0 ? [] : data.Items.Where(i => i.Nodes.Contains(stop.Type));
+
+    /// <summary>The spots where the player has the rank and the tool for something.</summary>
+    public static List<RouteStop> Usable(FarmRoute route, IslandSnapshot s, IslandData data)
     {
-        if (s.Rank < loop.Rank)
-            return $"Opens at rank {loop.Rank}";
-        if (loop.NeedsFlying && !s.CanFly)
-            return "Needs flying. " + Flying.Describe(s).Replace("Not yet. ", string.Empty);
-        var tool = data.Tools.FirstOrDefault(t => t.Name == data.Item(loop.Main).Tool);
-        return tool == null || s.KeyItems.Contains(tool.Key) ? null : $"Needs {tool.Name}";
+        var open = route.Stops.Where(r => r.Node != 0).Select(r => r.Type).Distinct()
+            .Where(t => Gathering.CanReach(s, t, data) && data.Items.Any(i => i.Nodes.Contains(t) && Gathering.Missing(s, i, data).Count == 0)).ToHashSet();
+        return [.. route.Stops.Where(r => open.Contains(r.Type))];
     }
+
+    /// <summary>What the player still needs for a route, or null if it is open.</summary>
+    public static string? Lacks(FarmRoute route, IslandSnapshot s, IslandData data)
+    {
+        if (route.NeedsFlying && !s.CanFly)
+            return "Needs flying. " + Flying.Describe(s).Replace("Not yet. ", string.Empty);
+        var usable = Usable(route, s, data);
+        if (usable.Count >= FewestSpots)
+            return null;
+        var first = route.Stops.First(r => r.Node != 0 && !usable.Contains(r));
+        var needs = ItemsAt(first, data).Select(i => Gathering.Missing(s, i, data)).Where(m => m.Count > 0).MinBy(m => m.Count)![0].Text;
+        return "Needs " + (needs.StartsWith("The ") ? "the " + needs[4..] : needs.Replace("Sanctuary rank", "rank"));
+    }
+
+    /// <summary>Where a route leads, for the player.</summary>
+    public static string Kind(FarmRoute route, IslandData data)
+    {
+        var items = route.Stops.SelectMany(r => ItemsAt(r, data)).ToList();
+        return items.Any(Gathering.OnlyUnderWater) ? "under water" : items.Any(i => i.Cave) ? "in the cave" : route.NeedsFlying ? "flying" : "on the ground";
+    }
+
+    /// <summary>
+    /// The route that gathers the most wanted items per minute until the first of them is complete, or null if none gives any.
+    /// Spots with an item the pouch has no room for do not count.
+    /// </summary>
+    public static FarmRoute? Best(IReadOnlyDictionary<string, int> lacking, IslandSnapshot s, IslandData data, IEnumerable<FarmRoute> routes)
+    {
+        FarmRoute? best = null;
+        var most = 0f;
+        foreach (var route in routes.Where(r => Lacks(r, s, data) == null))
+        {
+            var spots = Usable(route, s, data).Where(r => ItemsAt(r, data).All(i => s.Stock.GetValueOrDefault(i.Id) < Chores.StackSize)).ToList();
+            var hits = spots.SelectMany(r => ItemsAt(r, data)).Where(i => lacking.ContainsKey(i.Name) && Gathering.Missing(s, i, data).Count == 0)
+                .GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.Count());
+            if (spots.Count < FewestSpots || hits.Count == 0)
+                continue;
+            var rounds = hits.Min(h => (float)Math.Max(1, lacking[h.Key]) / h.Value);
+            var gain = hits.Sum(h => Math.Min(lacking[h.Key], h.Value * rounds));
+            var seconds = Seconds(route.StartWay, route.Ride, route.Fly) + (rounds * (route.Stops.Sum(r => Seconds(r.Way, r.Ride, r.Fly)) + (spots.Count * SecondsPerSpot)));
+            if (gain / seconds <= most)
+                continue;
+            most = gain / seconds;
+            best = route;
+        }
+
+        return best;
+    }
+
+    private static float Seconds(List<Vector3> way, bool ride, bool fly) =>
+        way.Zip(way.Skip(1), Vector3.Distance).Sum() / (fly ? FlySpeed : ride ? MountSpeed : FootSpeed);
 
     /// <summary>EXP since rank 1, so the gain can be measured across a new rank.</summary>
     public static int TotalExp(IslandSnapshot s, IslandData data) => data.RankExp.Take(s.Rank - 1).Sum() + s.Exp;

@@ -13,7 +13,7 @@ namespace IslandSteward.Windows;
 /// <summary>The content of the main window: a menu on the left and one page on the right.</summary>
 public sealed partial class Dashboard(IDashboardHost host)
 {
-    public enum Page { Today, Workshops, Shopping, Farm, Goals, Quests, Island, History }
+    public enum Page { Today, Workshops, Shopping, Farm, Pasture, Goals, Quests, Island, History }
 
     private const float MenuWidth = 190, NarrowMenu = 56, NarrowWindow = 760;
 
@@ -86,6 +86,7 @@ public sealed partial class Dashboard(IDashboardHost host)
         this.MenuItem(Page.Workshops, FontAwesomeIcon.Hammer, "Workshops", narrow);
         this.MenuItem(Page.Shopping, FontAwesomeIcon.ShoppingBasket, "Shopping list", narrow);
         this.MenuItem(Page.Farm, FontAwesomeIcon.Leaf, "Farm EXP", narrow);
+        this.MenuItem(Page.Pasture, FontAwesomeIcon.Paw, "Pasture", narrow, host.Pasture?.Animals.Sum(a => a.Urgent) ?? 0);
         this.MenuItem(Page.Goals, FontAwesomeIcon.Flag, "Goals", narrow);
         this.MenuItem(Page.Quests, FontAwesomeIcon.Scroll, "Quests", narrow, Quests.Open(this.Snapshot) != null ? 1 : 0);
         this.MenuItem(Page.Island, FontAwesomeIcon.Umbrella, "My island", narrow);
@@ -163,6 +164,9 @@ public sealed partial class Dashboard(IDashboardHost host)
                 break;
             case Page.Farm:
                 this.DrawFarm();
+                break;
+            case Page.Pasture:
+                this.DrawPasture();
                 break;
             case Page.Goals:
                 this.DrawGoals();
@@ -253,7 +257,7 @@ public sealed partial class Dashboard(IDashboardHost host)
             case JobKind.Quest:
                 return "Goes to everyone the quest needs, reads on, gives the first answer when asked, and completes it. You can watch the scenes or skip them with Esc.\n\nIf a step does not work, it stops and tells you which one. Do that step yourself and press the button again.";
             case JobKind.Animals:
-                return "Collects what your animals dropped, then feeds the hungry ones. Makes Sweetfeed from apples if there is not enough.";
+                return "Collects what your animals dropped, then feeds the hungry ones. Greenfeed that you have goes to the animals in the best mood, the others get Sweetfeed. It makes more Sweetfeed from apples if there is not enough.";
             case JobKind.Crops:
                 return "Harvests what is ripe, sows what the workshops need and waters what is dry. Missing seeds are bought for 2 cowries each, after asking you, or gathered.";
             case JobKind.FixCrops:
@@ -271,9 +275,9 @@ public sealed partial class Dashboard(IDashboardHost host)
             case JobKind.Gather:
                 return "Gathers on the island until you have:\n" + string.Join("\n", Chores.MissingToGather(host.Agenda).Select(t => $"{t.Value} {Planner.Short(t.Key)}"));
             case JobKind.FarmExp:
-                return "Goes around the loop you picked and gathers everything on the way. You can stop it at any time.";
+                return "Goes around the route you picked and gathers everything on the way. You can stop it at any time.";
             case JobKind.FarmItems:
-                return "Gathers the items in your list until each one has reached its goal.";
+                return "Gathers the items in your list until each one has reached its goal. It takes the route that gives most of what is left, and never sells anything.";
             default:
                 return "Opens the workshop agenda and fills every empty day of this week and the next. It may also move next week's rest days, if that earns more and those days are empty. Days that already have crafts stay as they are.\n\nMaterials are only used when a craft starts, so days are also filled while some are still growing. You can change both in the settings.";
         }

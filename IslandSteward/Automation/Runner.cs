@@ -229,6 +229,8 @@ public sealed class Runner : IDisposable
     /// </summary>
     private static void ReadOn()
     {
+        if (SceneSkipper.Answer())
+            Plugin.Log.Information("Skipped the scene.");
         if (Environment.TickCount64 < nextTalk || GameActions.ReadOn() is not { } text)
             return;
         nextTalk = Environment.TickCount64 + TalkMilliseconds;

@@ -28,6 +28,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
     [PluginService] internal static IGameInteropProvider Interop { get; private set; } = null!;
+    [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     private readonly WindowSystem windowSystem = new("IslandSteward");
@@ -89,6 +90,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         this.Afterwards.Dispose();
         this.Runner.Dispose();
+        SceneSkipper.Dispose();
         this.Recorder.Dispose();
         this.Configuration.Save();
         this.Tracker.Arrived -= this.OnArrived;

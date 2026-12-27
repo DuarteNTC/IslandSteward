@@ -17,6 +17,12 @@ public interface IDashboardHost
 
     AgendaPlan? Agenda { get; }
 
+    /// <summary>Null until it is worked out, and without a pasture.</summary>
+    PasturePlan? Pasture { get; }
+
+    /// <summary>False if the calculated weather turned out to be wrong.</summary>
+    bool ForecastWorks { get; }
+
     IslandData Data { get; }
 
     WorkshopData Workshops { get; }

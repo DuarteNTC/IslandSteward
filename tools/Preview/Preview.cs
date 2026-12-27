@@ -16,6 +16,8 @@ internal sealed class Host : IDashboardHost
     public IslandSnapshot? Snapshot { get; set; }
     public Plan? Plan { get; set; }
     public AgendaPlan? Agenda { get; set; }
+    public PasturePlan? Pasture { get; set; }
+    public bool ForecastWorks { get; set; } = true;
     public IslandData Data { get; } = IslandData.Load();
     public WorkshopData Workshops { get; } = WorkshopData.Load();
     public bool Live { get; set; } = true;
@@ -64,6 +66,7 @@ internal static unsafe class Preview
         var host = new Host { Snapshot = JsonSerializer.Deserialize<IslandSnapshot>(File.ReadAllText(args[0])) };
         host.Plan = new Planner(host.Data).Build(host.Snapshot!);
         host.Agenda = new AgendaPlanner(host.Data, host.Workshops).Build(host.Snapshot!, host.Plan, args.Length > 2 ? DateTime.Parse(args[2]).ToUniversalTime() : DateTime.UtcNow, 8);
+        host.Pasture = new AgendaPlanner(host.Data, host.Workshops).BuildPasture(host.Snapshot!, host.Plan, host.Agenda!, args.Length > 2 ? DateTime.Parse(args[2]).ToUniversalTime() : DateTime.UtcNow);
         var steady = args[1] == "steady";
         if (!steady)
             Directory.CreateDirectory(args[1]);
@@ -116,6 +119,31 @@ internal static unsafe class Preview
 
         foreach (var page in Enum.GetValues<Dashboard.Page>())
             Shot(page.ToString(), page);
+        if (width == 1000 && height == 1300)
+        {
+            // The mouse over an open item and one that is not, then two items added and one taken off the list by clicking.
+            io.AddMousePosEvent(265, 675);
+            Shot("Farm-ready", Dashboard.Page.Farm);
+            io.AddMousePosEvent(265, 1105);
+            Shot("Farm-hover", Dashboard.Page.Farm);
+            foreach (var (x, y) in new[] { (265, 675), (265, 647), (455, 588) })
+            {
+                io.AddMousePosEvent(x, y);
+                Frame();
+                io.AddMouseButtonEvent(0, true);
+                Frame();
+                io.AddMouseButtonEvent(0, false);
+                Frame();
+            }
+
+            io.AddMousePosEvent(-1000, -1000);
+            Console.WriteLine("List after three clicks: " + string.Join(", ", host.Farm.Items));
+            Shot("Farm-picked", Dashboard.Page.Farm);
+        }
+
+        host.Farm.Route = "Jellyfish, Coral, Laver, Squid";
+        Shot("Farm-route", Dashboard.Page.Farm);
+        host.Farm.Route = null;
         host.Farm.Sell = true;
         Shot("Farm-sell", Dashboard.Page.Farm);
         Shot("History-report", Dashboard.Page.History);
@@ -127,6 +155,14 @@ internal static unsafe class Preview
         question = new(SpendKind.Granaries, "Send the granaries?", [("Granary 1 to Wild Woods, 5 more days", 250), ("Granary 2 to Fatal Falls, 5 more days", 250)], 1045);
         Shot("Question", Dashboard.Page.Today);
         question = null;
+        var animals = host.Pasture;
+        host.Pasture = null;
+        Shot("Pasture-waiting", Dashboard.Page.Pasture);
+        host.Pasture = animals! with { Animals = [.. animals!.Animals.Select((a, i) => a with { Have = a.Have + a.Catch, Catch = 0, Extra = i < 2 ? 1 : 0, Urgent = 0 })] };
+        Shot("Pasture-full", Dashboard.Page.Pasture);
+        host.Pasture = animals with { Animals = [.. animals.Animals.Select(a => a with { Extra = a.Have })] };
+        Shot("Pasture-swap", Dashboard.Page.Pasture);
+        host.Pasture = animals;
         host.Farm.End = FarmEnd.Time;
         host.Farm.After = FarmAfter.ShutDown;
         Shot("Farm-time", Dashboard.Page.Farm);
@@ -192,11 +228,15 @@ internal static unsafe class Preview
         void CheckSteady()
         {
             var (sizes, bad) = (0, new List<string>());
+
+            // STEADY_PART=0/2 and 1/2 check half of the pages each, so they can run at the same time.
+            var part = (Environment.GetEnvironmentVariable("STEADY_PART") ?? "0/1").Split('/').Select(int.Parse).ToArray();
+            var pages = Enum.GetValues<Dashboard.Page>().Where(p => (int)p % part[1] == part[0]).ToArray();
             foreach (var w in new[] { 500, 740, 780, 860, 1000, 1300 })
             {
                 for (var h = 300; h <= 1100; h += 20)
                 {
-                    foreach (var page in Enum.GetValues<Dashboard.Page>())
+                    foreach (var page in pages)
                     foreach (var (kickWidth, kickHeight, kicks, wheel) in new[] { (w, h, 0, 0), (500, h, 1, 0), (w, 300, 2, 0), (w, h - 20, 1, 0), (w, h, 0, 1), (w, h, 0, 3) })
                     {
                         // Resizing a window, or a font that finishes loading, can start a flicker that never ends.

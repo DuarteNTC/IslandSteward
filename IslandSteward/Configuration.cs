@@ -20,6 +20,9 @@ public class Configuration : IPluginConfiguration
 
     public bool Fly { get; set; } = true;
 
+    /// <summary>Skip the scene that plays when a building is finished.</summary>
+    public bool SkipScenes { get; set; } = true;
+
     /// <summary>How many days the granaries are sent out for.</summary>
     public int GranaryDays { get; set; } = 7;
 
