@@ -1,4 +1,5 @@
 // Preview <island-*.json> <output folder> [UTC time] [width] [height] [scale]
+// Preview <island-*.json> steady [UTC time] 0 0 [scale] [heading size] [text size]    checks that no page flickers at any window size
 // Draws every page of the dashboard the way ImGui would in the game. Item icons stay empty, because they are game files.
 using System;
 using System.IO;

@@ -18,8 +18,13 @@ public static class Ui
 
     private static readonly Dictionary<string, float> Heights = [];
     private static readonly Dictionary<string, float> Measured = [];
+    private static readonly HashSet<string> Unseen = [];
     private static int pushedColors, pushedVars;
     private static bool bottomed;
+
+    private const int FramesToHide = 5;
+
+    private static readonly Dictionary<string, int> FramesFit = [];
 
     /// <summary>The player's UI scale. Every pixel size is multiplied by it.</summary>
     public static float Scale { get; set; } = 1;
@@ -126,11 +131,15 @@ public static class Ui
         using (ImRaii.PushColor(ImGuiCol.ChildBg, color))
         using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 12 * Scale))
         using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, padding))
-        using (var child = ImRaii.Child(id, new Vector2(width, Heights.GetValueOrDefault(group, 100 * Scale)), false,
+        using (var child = ImRaii.Child(id, new Vector2(width, PanelHeight(group)), false,
             ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
         {
             if (!child)
+            {
+                Unseen.Add(group);
                 return;
+            }
+
             var outer = bottomed; // this box can be inside another one
             bottomed = false;
             content();
@@ -140,12 +149,32 @@ public static class Ui
         }
     }
 
+    /// <summary>The height a box gets in this frame.</summary>
+    public static float PanelHeight(string group) => Heights.GetValueOrDefault(group, 100 * Scale);
+
+    /// <summary>
+    /// The rest of the window, with a scrollbar when it is needed. The scrollbar makes the page narrower, so texts wrap and boxes get higher,
+    /// but the boxes only know that one frame later. ImGui would hide and show the scrollbar in turns, so it goes away only after the page has fit for a while.
+    /// </summary>
+    public static void ScrollPage(string id, Action content)
+    {
+        var fits = FramesFit.GetValueOrDefault(id, FramesToHide);
+        using var page = ImRaii.Child(id, Vector2.Zero, false,
+            ImGuiWindowFlags.AlwaysUseWindowPadding | (fits < FramesToHide ? ImGuiWindowFlags.AlwaysVerticalScrollbar : ImGuiWindowFlags.NoScrollbar));
+        if (!page)
+            return;
+        FramesFit[id] = ImGui.GetScrollMaxY() > 0 ? 0 : Math.Min(fits + 1, FramesToHide);
+        content();
+    }
+
     /// <summary>Called once at the end of a frame.</summary>
     public static void EndFrame()
     {
+        // A box that is scrolled out of sight is not measured. It may be the highest of its group, so the group does not shrink then.
         foreach (var (group, height) in Measured)
-            Heights[group] = MathF.Ceiling(height);
+            Heights[group] = Unseen.Contains(group) ? Math.Max(MathF.Ceiling(height), PanelHeight(group)) : MathF.Ceiling(height);
         Measured.Clear();
+        Unseen.Clear();
     }
 
     /// <summary>Lets the rest of a box in a group start at the bottom, however high the others are.</summary>

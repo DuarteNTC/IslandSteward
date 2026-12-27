@@ -70,6 +70,13 @@ public sealed class IslandTracker : IDisposable
     /// <summary>Reads the island at once instead of at the next second.</summary>
     public void ReadNow() => this.Refresh(DateTime.UtcNow);
 
+    /// <summary>Cowries and total EXP now, to see what a job cost and earned. Only works on the island.</summary>
+    public (int Cowries, int Exp) Measure()
+    {
+        this.ReadNow();
+        return (this.Snapshot!.SeafarerCowries, Farming.TotalExp(this.Snapshot, this.Data));
+    }
+
     /// <summary>Calculates the agenda again as soon as possible.</summary>
     public void RequestPlan() => this.plannedFor = string.Empty;
 

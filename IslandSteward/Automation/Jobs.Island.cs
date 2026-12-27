@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
+using Dalamud.Game;
 using Dalamud.Game.ClientState.Objects.Types;
 using IslandSteward.Data;
 using IslandSteward.Game;
@@ -84,18 +85,20 @@ public sealed partial class Jobs
     private async Task RunAll(CancellationToken token, params (string Name, Func<CancellationToken, Task> Job)[] jobs)
     {
         var failed = new List<string>();
+        runner.PlanSteps(jobs.Select(j => j.Name));
         for (var i = 0; i < jobs.Length; i++)
         {
             var (name, job) = jobs[i];
             try
             {
-                runner.Say($"Step {i + 1} of {jobs.Length}: {name}");
+                runner.BeginStep(i, jobs.Length, name);
                 await job(token);
+                runner.EndStep();
             }
             catch (JobException ex)
             {
                 failed.Add($"{name}: {ex.Message}");
-                runner.Say(failed[^1]);
+                runner.FailStep(name, ex.Message);
                 await Runner.Wait(500, token); // Ends the whole job if the player left the island.
             }
 
@@ -131,6 +134,7 @@ public sealed partial class Jobs
         }
 
         await this.Harvest(token);
+        string? problem = null;
 
         // The plan was made before the harvest, so ask for one that knows the empty plots.
         tracker.ReadNow();
@@ -143,10 +147,12 @@ public sealed partial class Jobs
                 await Runner.Wait(1, token);
             }
 
-            await this.Sow(this.CurrentPlan?.Plant ?? [], token);
+            problem = await this.Sow(this.CurrentPlan?.Plant ?? [], token);
         }
 
         await this.Water(token);
+        if (problem != null)
+            throw new JobException(problem);
     }
 
     /// <summary>Feeds every animal that would starve soon or could be in a better mood. Makes Sweetfeed if there is not enough.</summary>
@@ -179,7 +185,7 @@ public sealed partial class Jobs
     public async Task Build(CancellationToken token)
     {
         tracker.ReadNow();
-        var failed = false;
+        var failed = new List<string>();
         var worked = 0;
         foreach (var goal in tracker.Plan!.Goals.Where(g => g.Status == GoalStatus.Confirm).ToList())
             await Try(goal, this.Finish);
@@ -189,8 +195,8 @@ public sealed partial class Jobs
         foreach (var goal in tracker.Plan!.Goals.Where(g => g.Upgrade != null && g.Status == GoalStatus.Ready).ToList())
             await Try(goal, this.Upgrade);
 
-        if (failed)
-            throw new JobException("Something could not be finished or upgraded. The reason is in the log.");
+        if (failed.Count > 0)
+            throw new JobException(string.Join("\n", failed));
         if (worked == 0)
             runner.Say("No building can be finished or upgraded now.");
 
@@ -203,8 +209,7 @@ public sealed partial class Jobs
             }
             catch (JobException ex)
             {
-                failed = true;
-                runner.Say($"{goal.Name}: {ex.Message}");
+                failed.Add($"{goal.Name}: {ex.Message}");
                 await Runner.Wait(500, token);
             }
         }
@@ -253,9 +258,11 @@ public sealed partial class Jobs
         runner.Say(harvested > 0 ? $"Harvested {harvested} plots." : "Nothing was ripe yet.");
     }
 
-    private async Task Sow(IReadOnlyList<PlantChoice> choices, CancellationToken token)
+    /// <summary>Sows what it can. Returns what went wrong with buying seeds, so that watering still happens.</summary>
+    private async Task<string?> Sow(IReadOnlyList<PlantChoice> choices, CancellationToken token)
     {
         var sown = 0;
+        string? problem = null;
         var sownNow = new Dictionary<int, int>(); // per crop, kept while gathering seeds in between
         choices = [.. choices.GroupBy(c => c.Crop.Row).Select(g => g.First() with { Plots = g.Sum(c => c.Plots) })];
         var toBuy = choices.Where(c => c.Crop.Bought).Select(c => (c.Crop, Count: c.Plots - GameActions.Count(c.Crop.SeedId))).Where(c => c.Count > 0).ToList();
@@ -268,7 +275,7 @@ public sealed partial class Jobs
             catch (JobException ex)
             {
                 // The seeds that are there can still be sown.
-                runner.Say(ex.Message);
+                problem = ex.Message;
                 await CloseWindows(token);
             }
         }
@@ -304,13 +311,17 @@ public sealed partial class Jobs
         }
 
         runner.Say($"Sowed {sown} plots.");
+        return problem;
     }
 
     private async Task Water(CancellationToken token)
     {
         var dry = GameActions.Plots().Where(p => p.Seed != 0 && !p.Cared && p.Water < FullWater).ToList();
         if (dry.Count == 0)
+        {
+            runner.Say("No plot needs water.");
             return;
+        }
 
         await this.SetMode(IslandMode.Water, token);
         var watered = 0;
@@ -321,8 +332,8 @@ public sealed partial class Jobs
         }
 
         runner.Say($"Watered {watered} of {dry.Count} plots.");
-        if (watered == 0)
-            throw new JobException("Watering did not work. Please water one plot by hand with Record on.");
+        if (watered < dry.Count)
+            throw new JobException("Some plots are still dry.");
     }
 
     private async Task<bool> UseOnPlot(GameActions.Plot plot, string what, Func<bool> done, CancellationToken token)
@@ -530,16 +541,18 @@ public sealed partial class Jobs
     {
         var (kind, slot, level) = goal.Upgrade!;
         runner.Show(goal.Name);
-        await this.ClickLogboard(goal, token);
-        if (!await Runner.Until(() => GameActions.IsWindowReady("SelectString"), 6000, token))
-            throw new JobException("Its logboard did not open.");
+        await this.OpenMenu(Board(goal), token);
 
-        // With an upgrade there are four lines, and the first is "Renovate facility." Without one that line is missing.
-        await Runner.Wait(300, token);
-        if (kind != GoalKind.Cabin && GameActions.MenuLines() < 4)
+        // With an upgrade the first line is "Renovate facility.", without one it is missing. How many lines follow depends on the level:
+        // at level I there is no other appearance to change to yet.
+        var lines = GameActions.MenuLines();
+        var offered = kind == GoalKind.Cabin || (Plugin.ClientState.ClientLanguage == ClientLanguage.English
+            ? lines.Count > 0 && lines[0].Contains("Renovate", StringComparison.OrdinalIgnoreCase) : lines.Count >= (level > 2 ? 4 : 3));
+        if (!offered)
         {
             GameActions.Callback("SelectString", true, -1);
-            throw new JobException("The logboard does not offer an upgrade.");
+            await Runner.Until(() => !GameActions.Busy, 3000, token);
+            throw new JobException($"Its sign does not offer an upgrade. It says: {string.Join(" / ", lines)}");
         }
 
         GameActions.Callback("SelectString", true, 0);
@@ -569,35 +582,26 @@ public sealed partial class Jobs
         await Runner.Until(() => !GameActions.Busy, 8000, token);
     }
 
-    private async Task ClickLogboard(Goal goal, CancellationToken token)
-    {
-        if (goal.Logboard is not { } board)
-            throw new JobException("Its logboard is not known.");
-        await this.GoToNpc(board, token);
-        await this.GetOffMount(token);
-        if (!await Runner.Until(() => GameActions.FindNpc(board) != null && !GameActions.Busy, 5000, token))
-            throw new JobException("Its logboard was not found.");
-        GameActions.Interact(GameActions.FindNpc(board)!);
-    }
+    private static uint Board(Goal goal) => goal.Logboard ?? throw new JobException("Its logboard is not known.");
 
     /// <summary>One click on the sign finishes a construction whose time is over.</summary>
     private async Task Finish(Goal goal, CancellationToken token)
     {
         runner.Show($"Finishing {goal.Name}");
-        await this.ClickLogboard(goal, token);
-        var finished = await Runner.Until(
-            () =>
-            {
-                tracker.ReadNow();
-                return tracker.Plan!.Goals.First(g => g.Name == goal.Name).Status == GoalStatus.Done || GameActions.IsWindowReady("MJIBuildingProgress");
-            },
-            20000, token);
+        await this.Click(Board(goal), () => GameActions.Busy || Answered(), token);
+        var finished = await Runner.Until(Answered, 20000, token);
         if (GameActions.Callback("MJIBuildingProgress", true, 0))
             throw new JobException("The game says it is still being built.");
         if (!finished)
             throw new JobException("Clicking its logboard did not finish it.");
         await Runner.Until(() => !GameActions.Busy, 30000, token);
         runner.Say($"Finished building: {goal.Name}.");
+
+        bool Answered()
+        {
+            tracker.ReadNow();
+            return tracker.Plan!.Goals.First(g => g.Name == goal.Name).Status == GoalStatus.Done || GameActions.IsWindowReady("MJIBuildingProgress");
+        }
     }
 
     /// <summary>Buys seeds from the Produce Producer. Counts are how many are still lacking.</summary>
@@ -609,15 +613,14 @@ public sealed partial class Jobs
         if (GameActions.Count(SeafarerCowrie) < cost)
             throw new JobException($"The seeds cost {cost} seafarer's cowries, and you have fewer.");
 
+        if (!await this.MaySpend(new(SpendKind.Seeds, "Buy seeds?", [.. seeds.Select(s => ($"{s.Count} {Planner.Short(s.Crop.Seed)}", s.Count * SeedPrice))], GameActions.Count(SeafarerCowrie)), token))
+        {
+            runner.Say("You chose not to buy seeds.");
+            return;
+        }
+
         runner.Show("Buying seeds");
-        await this.GoToNpc(ProduceProducer, token);
-        await this.GetOffMount(token);
-        if (!await Runner.Until(() => GameActions.FindNpc(ProduceProducer) != null && !GameActions.Busy, 5000, token))
-            throw new JobException("The Produce Producer was not found.");
-        GameActions.Interact(GameActions.FindNpc(ProduceProducer)!);
-        if (!await Runner.Until(() => GameActions.IsWindowReady("SelectString"), 6000, token))
-            throw new JobException("The Produce Producer did not answer.");
-        await Runner.Wait(300, token);
+        await this.OpenMenu(ProduceProducer, token);
         GameActions.Callback("SelectString", true, 1); // "Purchase seeds."
         if (!await Runner.Until(() => GameActions.IsWindowReady(window), 6000, token))
             throw new JobException("The seed shop did not open. Please close what is open.");
@@ -642,7 +645,7 @@ public sealed partial class Jobs
                 GameActions.Callback("SelectYesno", true, 0);
                 if (!await Runner.Until(() => GameActions.Count(crop.SeedId) >= before + count, 6000, token))
                     throw new JobException($"{name} could not be bought.");
-                runner.Say($"Bought {count} {Planner.Short(crop.Seed)}.");
+                runner.Say($"Bought {count} {Planner.Short(crop.Seed)} for {count * SeedPrice} cowries.");
                 await Runner.Wait(600, token);
             }
         }

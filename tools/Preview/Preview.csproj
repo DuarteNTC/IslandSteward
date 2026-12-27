@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../IslandSteward/Data/*.cs;../../IslandSteward/Planning/*.cs;../../IslandSteward/Game/IslandSnapshot.cs" />
-    <Compile Include="../../IslandSteward/Windows/Dashboard*.cs;../../IslandSteward/Windows/Ui.cs;../../IslandSteward/Windows/IDashboardHost.cs" />
+    <Compile Include="../../IslandSteward/Windows/Dashboard*.cs;../../IslandSteward/Windows/Ui.cs;../../IslandSteward/Windows/QuestionBox.cs;../../IslandSteward/Windows/IDashboardHost.cs" />
     <EmbeddedResource Include="../../IslandSteward/Data/*.json" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../images/logo.png" LogicalName="logo.png" />
     <Reference Include="Dalamud" HintPath="$(DalamudLibPath)Dalamud.dll" Private="false" />

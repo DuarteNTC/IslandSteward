@@ -252,6 +252,36 @@ Check("finished island has no goals left", end.Goals.Count(g => g.Status != Goal
 var copy = JsonSerializer.Deserialize<IslandSnapshot>(JsonSerializer.Serialize(rank13))!;
 Check("a saved snapshot gives the same plan", planner.Build(copy).Materials.Sum(m => m.Need), plan.Materials.Sum(m => m.Need));
 
+// Spending cowries. The numbers of the first case are what the game took on 2026-12-26: 500 for two granaries with 2 days left each.
+var trips = Spending.Trips([(0, 4, 7, 2), (1, 5, 1, 2)], 7, 1045, out var poor);
+Check("granaries cost 50 a day each", trips.Sum(t => t.Cost), 500);
+Check("granaries go out for 7 days", trips.All(t => t.Days == 7), true);
+trips = Spending.Trips([(0, 4, 4, 7), (1, 5, 1, 7)], 7, 545, out poor);
+Check("a paid granary only changes its place", (trips.Count, trips[0].Granary, trips[0].Cost, trips[0].Days), (1, 1, 0, 7));
+trips = Spending.Trips([(0, 4, 0, 0), (1, 5, 0, 0), (2, 6, 6, 1)], 7, 380, out poor);
+Check("cowries go to the first granaries", string.Join(" ", trips.Select(t => $"{t.Granary}:{t.Days}")) + " poor " + string.Join(",", poor), "0:7 poor 1");
+Check("never more than there is", trips.Sum(t => t.Cost) <= 380, true);
+Check("a question adds up", new SpendQuestion(SpendKind.Seeds, "", [("a", 6), ("b", 8)], 20).Total, 14);
+
+// The report of a job.
+var job = new JobReport { Name = "Do everything", Start = DateTime.Now };
+job.Plan(["one", "two", "three", "four"]);
+job.Add("lost, nothing runs yet");
+job.Begin(0);
+job.Add("fine");
+job.EndStep(StepState.Done);
+job.Begin(1);
+job.Add("broken");
+job.EndStep(StepState.Problem);
+job.EndStep(StepState.Done);
+job.Begin(2);
+job.EndStep(StepState.Stopped);
+(job.End, job.Cowries, job.Exp) = (job.Start.AddSeconds(100), -506, 240);
+Check("report states", string.Join(" ", job.Steps.Select(s => s.State)), "Done Problem Stopped Waiting");
+Check("report lines", string.Join("|", job.Steps.SelectMany(s => s.Lines)), "fine|broken");
+Check("report summary", job.Summary(), $"1 of 4 steps done, 1 problem, stopped, 2 min, {506:N0} cowries spent, {240:N0} EXP earned");
+Check("report survives saving", System.Text.Json.JsonSerializer.Deserialize<JobReport>(System.Text.Json.JsonSerializer.Serialize(job))!.Summary(), job.Summary());
+
 Console.WriteLine();
 Print(plan, all: false);
 Console.WriteLine(failures == 0 ? "\nAll checks passed" : $"\n{failures} checks FAILED");

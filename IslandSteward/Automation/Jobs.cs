@@ -110,7 +110,6 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         foreach (var choice in plan.Granaries)
         {
             var number = choice.Granary + 1;
-            var name = tracker.Data.Expeditions.First(e => e.Id == choice.Expedition).Name;
             if (GameActions.Granary(choice.Granary).Waiting)
             {
                 GameActions.CollectGranary(choice.Granary);
@@ -119,29 +118,45 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
                 runner.Say($"Collected granary {number}.");
                 await Runner.Wait(500, token);
             }
+        }
 
-            var (active, left, _) = GameActions.Granary(choice.Granary);
-            var days = Math.Min(config.GranaryDays, left + (GameActions.Count(SeafarerCowrie) / CowriesPerDay));
-            if (days == 0)
-            {
-                runner.Say($"Not enough cowries for granary {number}.");
-                continue;
-            }
+        var wanted = plan.Granaries.Select(c => (c.Granary, c.Expedition, Now: GameActions.Granary(c.Granary))).Select(c => (c.Granary, c.Expedition, c.Now.Expedition, c.Now.Days)).ToList();
+        var trips = Spending.Trips(wanted, config.GranaryDays, GameActions.Count(SeafarerCowrie), out var poor);
+        foreach (var granary in poor)
+            runner.Say($"Not enough cowries for granary {granary + 1}.");
+        if (trips.Count == 0)
+        {
+            if (poor.Count == 0)
+                runner.Say("The granaries are already on their way, and paid for.");
+            return;
+        }
 
-            if (left > 0 && active == choice.Expedition && days <= left)
-            {
-                runner.Say($"Granary {number} is already on its way to {name}.");
-                continue;
-            }
+        var paid = trips.Where(t => t.Cost > 0).ToList();
+        if (paid.Count > 0 && !await this.MaySpend(
+            new(SpendKind.Granaries, "Send the granaries?", [.. paid.Select(t => ($"Granary {t.Granary + 1} to {Name(t)}, {t.Cost / CowriesPerDay} more {(t.Cost == CowriesPerDay ? "day" : "days")}", t.Cost))], GameActions.Count(SeafarerCowrie)), token))
+        {
+            runner.Say("You chose not to send the granaries.");
+            return;
+        }
 
-            if (!GameActions.SendGranary(choice.Granary, choice.Expedition, Math.Max(days, left)))
-                throw new JobException($"{name} is not unlocked for the granaries yet.");
-            if (!await Runner.Until(() => GameActions.Granary(choice.Granary) is var g && g.Expedition == choice.Expedition && g.Days >= days, 5000, token))
-                throw new JobException($"The game did not accept the expedition of granary {number}.");
-            runner.Say($"Granary {number}: {name} for {Math.Max(days, left)} days.");
+        if (!GameActions.IsWindowReady("MJIGatheringHouse"))
+            throw new JobException("The granary window was closed.");
+        foreach (var trip in trips)
+        {
+            if (!GameActions.SendGranary(trip.Granary, trip.Expedition, trip.Days))
+                throw new JobException($"{Name(trip)} is not unlocked for the granaries yet.");
+            if (!await Runner.Until(() => GameActions.Granary(trip.Granary) is var g && g.Expedition == trip.Expedition && g.Days >= trip.Days, 5000, token))
+                throw new JobException($"The game did not accept the expedition of granary {trip.Granary + 1}.");
+            runner.Say($"Granary {trip.Granary + 1}: {Name(trip)} for {trip.Days} days, {(trip.Cost > 0 ? $"{trip.Cost:N0} cowries" : "already paid")}.");
             await Runner.Wait(500, token);
         }
+
+        string Name(GranaryTrip trip) => tracker.Data.Expeditions.First(e => e.Id == trip.Expedition).Name;
     }
+
+    /// <summary>Asks the player, unless they chose not to be asked for this any more.</summary>
+    private async Task<bool> MaySpend(SpendQuestion question, CancellationToken token) =>
+        !(question.Kind == SpendKind.Granaries ? config.AskBeforeGranaries : config.AskBeforeSeeds) || await runner.Ask(question, token);
 
     /// <summary>Reads the whole agenda, plans again, and schedules every empty workshop day whose materials are there.</summary>
     public async Task FillAgenda(CancellationToken token)
@@ -335,12 +350,59 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
 
     private Task GetOffMount(CancellationToken token) => GameActions.Mounted ? mover.GetOff(token) : Task.CompletedTask;
 
-    private async Task GoToNpc(uint npc, CancellationToken token)
+    private async Task GoToNpc(uint npc, CancellationToken token, float range = 3.5f)
     {
         var here = GameActions.Position;
         var place = places.Npcs.Where(n => n.Id == npc).Select(n => new Vector3(n.X, n.Y, n.Z)).MinBy(p => Vector3.Distance(p, here));
-        if (!await mover.GoTo(place, 3.5f, token))
+        if (!await mover.GoTo(place, range, token))
             throw new JobException("Could not walk to " + places.Npcs.First(n => n.Id == npc).Name + ".");
+    }
+
+    /// <summary>Goes to a mammet or sign and clicks it until its choice window is open.</summary>
+    private async Task OpenMenu(uint npc, CancellationToken token)
+    {
+        await this.Click(npc, () => GameActions.IsWindowReady("SelectString"), token);
+        await Runner.Wait(300, token);
+    }
+
+    /// <summary>
+    /// Goes to a mammet or sign and clicks it until something happens. The game ignores a click now and then,
+    /// for example right after getting off a mount, so it clicks again, from closer by.
+    /// </summary>
+    private async Task Click(uint npc, Func<bool> answered, CancellationToken token)
+    {
+        const int attempts = 4;
+        var name = places.Npcs.First(n => n.Id == npc).Name;
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            try
+            {
+                await this.GoToNpc(npc, token, attempt == 0 ? 3.5f : 2);
+            }
+            catch (JobException) when (attempt > 0)
+            {
+                // Something is in the way, such as a counter. Then it clicks from here.
+            }
+
+            await this.GetOffMount(token);
+            await StandStill(token);
+
+            // Not busy first: getting off the mount must not look like an answer. After an earlier click it can be a late one.
+            var free = await Runner.Until(() => GameActions.FindNpc(npc) != null && !GameActions.Busy, 5000, token);
+            if (attempt > 0 && answered())
+                return;
+            if (!free)
+                throw new JobException(GameActions.FindNpc(npc) == null ? $"{name} was not found." : "Your character is busy. Please close what is open.");
+
+            var target = GameActions.FindNpc(npc)!;
+            var accepted = GameActions.Interact(target);
+            if (await Runner.Until(answered, 2500, token) || (GameActions.Busy && await Runner.Until(answered, 6000, token)))
+                return;
+            Plugin.Log.Information("{Name} did not react to click {Attempt}: accepted {Accepted}, distance {Distance:0.0}, conditions {Conditions}",
+                name, attempt + 1, accepted, Vector3.Distance(target.Position, GameActions.Position), string.Join(", ", GameActions.Conditions()));
+        }
+
+        throw new JobException($"{name} did not answer.");
     }
 
     private async Task OpenWindow(string window, uint npc, string description, CancellationToken token)
@@ -348,23 +410,12 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         if (GameActions.IsWindowReady(window))
             return;
         runner.Show($"Going to open {description}");
-        await this.GoToNpc(npc, token);
-        await this.GetOffMount(token);
-        await Runner.Until(() => GameActions.FindNpc(npc) != null, 5000, token);
-        if (GameActions.FindNpc(npc) is not { } person)
-            throw new JobException($"Open {description} by hand and start again.");
-        GameActions.Interact(person);
 
-        // The first line opens the window for both mammets.
-        if (await Runner.Until(() => GameActions.IsWindowReady("SelectString"), 5000, token))
-        {
-            await Runner.Wait(300, token);
-            GameActions.Callback("SelectString", true, 0);
-        }
-
-        runner.Show($"If a menu is still open, choose the line that opens {description}.");
-        if (!await Runner.Until(() => GameActions.IsWindowReady(window), 60000, token))
-            throw new JobException($"Open {description} by hand and start again.");
+        // The first line opens the window for all of these mammets.
+        await this.OpenMenu(npc, token);
+        GameActions.Callback("SelectString", true, 0);
+        if (!await Runner.Until(() => GameActions.IsWindowReady(window), 10000, token))
+            throw new JobException($"Could not open {description}.");
         await Runner.Wait(500, token);
     }
 

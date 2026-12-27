@@ -63,6 +63,20 @@ public sealed class ConfigWindow : Window
         if (ImGui.IsItemDeactivatedAfterEdit())
             this.configuration.Save();
 
+        var askGranaries = this.configuration.AskBeforeGranaries;
+        if (ImGui.Checkbox("Ask before spending cowries on granaries", ref askGranaries))
+        {
+            this.configuration.AskBeforeGranaries = askGranaries;
+            this.configuration.Save();
+        }
+
+        var askSeeds = this.configuration.AskBeforeSeeds;
+        if (ImGui.Checkbox("Ask before spending cowries on seeds", ref askSeeds))
+        {
+            this.configuration.AskBeforeSeeds = askSeeds;
+            this.configuration.Save();
+        }
+
         if (ImGui.Button("Make the walk map again"))
         {
             this.configuration.MapMadeFor = string.Empty;

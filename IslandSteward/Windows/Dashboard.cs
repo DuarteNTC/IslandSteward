@@ -43,7 +43,8 @@ public sealed partial class Dashboard(IDashboardHost host)
         using (ImRaii.PushColor(ImGuiCol.ChildBg, Ui.Side))
         using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 0))
         using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, narrow ? Ui.Size(6, 10) : Ui.Size(12, 12)))
-        using (var menu = ImRaii.Child("menu", new Vector2((narrow ? NarrowMenu : MenuWidth) * Ui.Scale, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding))
+        // No scrollbar, because it would make the menu narrower. In a very low window the mouse wheel still scrolls.
+        using (var menu = ImRaii.Child("menu", new Vector2((narrow ? NarrowMenu : MenuWidth) * Ui.Scale, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar))
         {
             if (menu)
                 this.DrawMenu(narrow);
@@ -51,11 +52,7 @@ public sealed partial class Dashboard(IDashboardHost host)
 
         ImGui.SameLine(0, 0);
         using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Ui.Size(18, 16)))
-        using (var page = ImRaii.Child("page" + this.Current, Vector2.Zero, false, ImGuiWindowFlags.AlwaysUseWindowPadding))
-        {
-            if (page)
-                this.DrawPage();
-        }
+            Ui.ScrollPage("page" + this.Current, this.DrawPage);
 
         Ui.EndFrame();
     }
@@ -98,8 +95,7 @@ public sealed partial class Dashboard(IDashboardHost host)
             return;
 
         // The box sits at the bottom, unless the window is too low for that.
-        var height = (ImGui.GetTextLineHeight() * 3) + (72 * Ui.Scale);
-        ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY() + (6 * Ui.Scale), ImGui.GetWindowHeight() - height - (12 * Ui.Scale)));
+        ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY() + (6 * Ui.Scale), ImGui.GetWindowHeight() - Ui.PanelHeight("rank") - (12 * Ui.Scale)));
         Ui.Panel("rank", () =>
         {
             var s = this.Snapshot;
@@ -186,9 +182,12 @@ public sealed partial class Dashboard(IDashboardHost host)
         {
             Banner("running", FontAwesomeIcon.Running, Ui.Green, job, host.Status, "Stop", true, host.Stop);
         }
-        else if (host.LastError is { } error)
+        else if (this.Current != Page.History && host is { NewReport: true, Reports: [var report, ..] })
         {
-            Banner("error", FontAwesomeIcon.ExclamationTriangle, Ui.Orange, "That did not work", error, "OK", false, host.DismissError);
+            // The end of a job, until the player clicks it away or opens its report.
+            var (icon, color, title) = report.Problems > 0 ? (FontAwesomeIcon.ExclamationTriangle, Ui.Orange, report.Steps.Count > 1 ? $"{report.Name}: not everything worked" : $"{report.Name}: that did not work")
+                : report.Stopped ? (FontAwesomeIcon.Stop, Ui.Grey, $"{report.Name}: stopped") : (FontAwesomeIcon.Check, Ui.Green, $"{report.Name}: finished");
+            Banner("report", icon, color, title, host.LastError is { } error ? error + "\n" + report.Summary() : report.Summary(), "See log", false, () => this.Current = Page.History, host.Dismiss);
         }
 
         if (!host.Live)
@@ -197,7 +196,7 @@ public sealed partial class Dashboard(IDashboardHost host)
             Banner("walk", FontAwesomeIcon.ShoePrints, Ui.Orange, "The plugin cannot walk yet", "Install and turn on the plugin vnavmesh. It finds the way.", null, false, null);
     }
 
-    private static void Banner(string id, FontAwesomeIcon icon, Vector4 color, string title, string text, string? button, bool danger, Action? click) => Ui.Panel(id, () =>
+    private static void Banner(string id, FontAwesomeIcon icon, Vector4 color, string title, string text, string? button, bool danger, Action? click, Action? close = null) => Ui.Panel(id, () =>
     {
         var top = ImGui.GetCursorPosY();
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
@@ -219,6 +218,13 @@ public sealed partial class Dashboard(IDashboardHost host)
         ImGui.SetCursorPos(new Vector2(right - width, top));
         if (Ui.Button(button + "##" + id, new Vector2(width, 40 * Ui.Scale), danger: danger))
             click!();
+        if (close != null)
+        {
+            ImGui.SetCursorPosX(right - width);
+            if (Ui.Button("OK##close" + id, new Vector2(width, 32 * Ui.Scale)))
+                close();
+        }
+
         ImGui.SetCursorPosY(Math.Max(bottom, ImGui.GetCursorPosY()));
     });
 
@@ -243,13 +249,13 @@ public sealed partial class Dashboard(IDashboardHost host)
             case JobKind.Animals:
                 return "Collects what your animals dropped, then feeds the hungry ones. Makes Sweetfeed from apples if there is not enough.";
             case JobKind.Crops:
-                return "Harvests what is ripe, sows what the workshops need and waters what is dry. Missing seeds are bought for 2 cowries each, or gathered.";
+                return "Harvests what is ripe, sows what the workshops need and waters what is dry. Missing seeds are bought for 2 cowries each, after asking you, or gathered.";
             case JobKind.Buildings:
                 var ready = this.Plan.Goals.Where(g => g.Upgrade != null && g.Status == GoalStatus.Ready).ToList();
                 return "Clicks the sign of everything that is finished, then starts the upgrades you have materials for." +
                     (ready.Count == 0 ? string.Empty : "\n\nThis spends materials on:\n" + string.Join("\n", ready.Select(g => $"{g.Name}: {string.Join(", ", g.Materials.Select(m => $"{m.Value} {Planner.Short(m.Key)}"))}")));
             case JobKind.Granaries:
-                return "Collects what the granaries found and sends them out again. Each day costs 50 cowries for each granary." + (host.Agenda is { } a
+                return "Collects what the granaries found and sends them out again. Each day costs 50 cowries for each granary. It asks you before it spends them, unless you turned that off." + (host.Agenda is { } a
                     ? "\n\n" + string.Join("\n", a.Granaries.Select(g => $"Granary {g.Granary + 1}: {host.Data.Expeditions.First(e => e.Id == g.Expedition).Name}, {g.Reason}"))
                     : string.Empty);
             case JobKind.Gather:

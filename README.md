@@ -55,7 +55,13 @@ Every tool, building, landmark, vision and quest that is left, sorted by rank: w
 
 <img src="docs/images/goals.png" alt="The Goals page listing what is left for each rank" width="820">
 
-There are also pages for the state of your island (**My island**) and for everything the plugin did (**History**).
+### Read what it did
+
+After each run, the **History** page shows every step, what was done, what went wrong, and the cowries and EXP it cost and earned.
+
+<img src="docs/images/history.png" alt="The History page with the steps of a Do everything run" width="820">
+
+The **My island** page shows the state of your buildings, animals and crops.
 
 <sub>The pictures are drawn outside the game with data from a real island. In the game, items also have their icons.</sub>
 
@@ -77,11 +83,13 @@ flowchart TD
 - Days whose materials are still missing stay empty, and it tells you which ones.
 - Days that already have crafts stay as they are.
 
-**It spends things.** Upgrades use materials, granary trips cost 50 cowries a day each, seeds cost 2 cowries, and feed uses up apples. Hover over a button to see what it will do.
+**It asks before it spends cowries.** Granary trips cost 50 cowries a day each, and seeds cost 2 cowries. You see the price first and can say no. You can turn these questions off, and back on in the settings.
+
+It does not ask about materials: upgrades use them, and feed uses up apples. Hover over a button to see what it will do.
 
 ## What works today
 
-Version 0.6.0.0, tested on one island at rank 13.
+Version 0.7.0.0, tested on one island at rank 13.
 
 | Part | In the game |
 |---|---|
@@ -90,8 +98,8 @@ Version 0.6.0.0, tested on one island at rank 13.
 | Sowing | ✅ Works |
 | Choosing the crafts and filling the agenda | ✅ Works |
 | Sending the granaries | ✅ Works |
-| Buying seeds | ⚠️ The shop did not answer in the last test |
-| Upgrading buildings | ⚠️ The logboard offered no upgrade in the last test |
+| Buying seeds | 🧪 Fixed after a failed test, not tried again yet |
+| Upgrading buildings | 🧪 Fixed after a failed test, not tried again yet |
 | Harvesting and watering | 🧪 Not tried yet |
 | Finishing buildings and landmarks | 🧪 Not tried yet |
 | Gathering, farming EXP and items | 🧪 Not tried yet |
@@ -138,6 +146,7 @@ In the settings you can choose:
 - whether it flies when the island allows it
 - whether it picks next week's rest days
 - how long the granaries go out for, from 1 to 7 days
+- whether it asks before spending cowries on granaries and on seeds
 
 ## Questions
 

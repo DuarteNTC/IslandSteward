@@ -343,14 +343,61 @@ public sealed partial class Dashboard
 
     private void DrawHistory()
     {
+        if (this.Busy == false && host.NewReport)
+            host.Dismiss();
         Ui.Title("History");
         Ui.Note("What the plugin did, the newest first.");
+        if (host.Reports.Count == 0)
+            Ui.Panel("none", () => Ui.Note("Nothing yet."));
+        for (var i = 0; i < host.Reports.Count; i++)
+        {
+            var report = host.Reports[i];
+            var number = i;
+
+            // Named by its start time, so a report stays open or closed when a new one comes in.
+            var id = $"report{report.Start.Ticks}";
+            Ui.Panel(id, () => DrawReport(report, id, number == 0));
+        }
+
+        if (host.Log.Count == 0 || !ImGui.CollapsingHeader("Every message"))
+            return;
         Ui.Panel("log", () =>
         {
-            if (host.Log.Count == 0)
-                Ui.Note("Nothing yet.");
             for (var i = host.Log.Count - 1; i >= 0; i--)
                 ImGui.TextWrapped(host.Log[i]);
         });
+    }
+
+    private static void DrawReport(JobReport report, string id, bool open)
+    {
+        ImGui.SetNextItemOpen(open, ImGuiCond.Once);
+        bool shown;
+        using (Ui.HeadingFont())
+            shown = ImGui.TreeNodeEx($"{report.Name}, {report.Start.ToString("ddd d MMM, HH:mm", English)}###{id}", ImGuiTreeNodeFlags.NoTreePushOnOpen);
+        Ui.Note(report.End == null ? "Running now" : report.Summary());
+        if (!shown)
+            return;
+        ImGui.Spacing();
+        foreach (var step in report.Steps)
+        {
+            var (icon, color) = step.State switch
+            {
+                StepState.Done => (FontAwesomeIcon.Check, Ui.Good),
+                StepState.Problem => (FontAwesomeIcon.ExclamationTriangle, Ui.Warn),
+                StepState.Running => (FontAwesomeIcon.Running, Ui.Accent),
+                StepState.Stopped => (FontAwesomeIcon.Stop, Ui.Muted),
+                _ => (FontAwesomeIcon.Minus, Ui.Muted),
+            };
+            var line = ImGui.GetTextLineHeight();
+            Ui.Icon(icon, ImGui.GetCursorScreenPos() + new Vector2(line / 2), color);
+            ImGui.Dummy(new Vector2(line));
+            ImGui.SameLine();
+            using var group = ImRaii.Group();
+            using var tight = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 3));
+            using (ImRaii.PushColor(ImGuiCol.Text, Ui.Muted, step.State == StepState.Waiting))
+                ImGui.TextWrapped(step.State == StepState.Waiting ? step.Name + (report.End == null ? string.Empty : ": not reached") : step.Name);
+            foreach (var text in step.Lines)
+                Ui.Note(text);
+        }
     }
 }

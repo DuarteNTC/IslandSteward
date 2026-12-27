@@ -18,6 +18,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
     [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
@@ -31,6 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly WindowSystem windowSystem = new("IslandSteward");
     private readonly MainWindow mainWindow;
     private readonly ConfigWindow configWindow;
+    private readonly QuestionWindow questionWindow;
 
     public Configuration Configuration { get; }
 
@@ -53,11 +55,13 @@ public sealed class Plugin : IDalamudPlugin
         this.mainWindow = new MainWindow(this);
         this.configWindow = new ConfigWindow(this);
         this.windowSystem.AddWindow(this.mainWindow);
+        this.questionWindow = new QuestionWindow(this);
         this.windowSystem.AddWindow(this.configWindow);
+        this.windowSystem.AddWindow(this.questionWindow);
 
         this.Tracker = new IslandTracker();
         var navmesh = new Navmesh();
-        this.Runner = new Runner(navmesh);
+        this.Runner = new Runner(navmesh, this.Tracker.Measure);
         this.Jobs = new Jobs(this.Runner, new Mover(navmesh, this.Runner, this.Configuration, () => this.Tracker.WalkMapKey, () => this.Tracker.Snapshot is { CanFly: true }), this.Tracker, PlaceData.Load(), this.Configuration);
         this.Recorder = new Recorder();
         this.Tracker.Arrived += this.OnArrived;

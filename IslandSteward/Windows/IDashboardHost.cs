@@ -37,6 +37,12 @@ public interface IDashboardHost
 
     IReadOnlyList<string> Log { get; }
 
+    /// <summary>What the jobs did, the newest first. The first one can still be running.</summary>
+    IReadOnlyList<JobReport> Reports { get; }
+
+    /// <summary>The last job is over, and the player has not looked at its report yet.</summary>
+    bool NewReport { get; }
+
     int GranaryDays { get; }
 
     bool ShowDoneGoals { get; set; }
@@ -50,7 +56,8 @@ public interface IDashboardHost
 
     void Stop();
 
-    void DismissError();
+    /// <summary>The player has seen how the last job ended.</summary>
+    void Dismiss();
 
     void Recalculate();
 

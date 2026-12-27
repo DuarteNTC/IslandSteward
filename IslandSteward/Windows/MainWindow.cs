@@ -73,6 +73,10 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
 
     public IReadOnlyList<string> Log => this.plugin.Runner.Log;
 
+    public IReadOnlyList<JobReport> Reports => this.plugin.Runner.Reports;
+
+    public bool NewReport => this.plugin.Runner.NewReport;
+
     public int GranaryDays => this.plugin.Configuration.GranaryDays;
 
     public bool ShowDoneGoals
@@ -126,7 +130,7 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
 
     public void Stop() => this.plugin.Runner.Stop();
 
-    public void DismissError() => this.plugin.Runner.DismissError();
+    public void Dismiss() => this.plugin.Runner.Dismiss();
 
     public void Recalculate() => this.plugin.Tracker.RequestPlan();
 

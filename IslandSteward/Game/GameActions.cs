@@ -106,17 +106,17 @@ public static unsafe class GameActions
         return materials.All(m => Enumerable.Range(2, Math.Max(0, values.Length - 2)).Any(i => values[i] == m.Id && values[i - 2] == m.Count));
     }
 
-    /// <summary>Lines of an open choice window.</summary>
-    public static int MenuLines()
+    /// <summary>The lines of an open choice window.</summary>
+    public static List<string> MenuLines()
     {
+        var lines = new List<string>();
         if (!IsWindowReady("SelectString"))
-            return 0;
+            return lines;
         var addon = (AtkUnitBase*)Plugin.GameGui.GetAddonByName("SelectString").Address;
-        var lines = 0;
         for (var i = 7; i < addon->AtkValuesCount; i++)
         {
             if ((addon->AtkValues[i].Type & AtkValueType.TypeMask) is AtkValueType.String or AtkValueType.ConstString)
-                lines++;
+                lines.Add(addon->AtkValues[i].String.ToString());
         }
 
         return lines;

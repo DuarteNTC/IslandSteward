@@ -26,6 +26,12 @@ public class Configuration : IPluginConfiguration
     /// <summary>Let the plugin pick next week's rest days when it fills the agenda.</summary>
     public bool ChooseRestDays { get; set; } = true;
 
+    /// <summary>Ask before cowries are spent on granary expeditions.</summary>
+    public bool AskBeforeGranaries { get; set; } = true;
+
+    /// <summary>Ask before cowries are spent on seeds.</summary>
+    public bool AskBeforeSeeds { get; set; } = true;
+
     public FarmSettings Farm { get; set; } = new();
 
     /// <summary>State of the island for which vnavmesh's map was made, see WalkMap.KeyOf.</summary>

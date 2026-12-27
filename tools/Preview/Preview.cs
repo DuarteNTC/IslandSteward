@@ -31,7 +31,9 @@ internal sealed class Host : IDashboardHost
     public void SaveFarm() { }
     public void Start(JobKind job) { }
     public void Stop() { }
-    public void DismissError() { }
+    public void Dismiss() { }
+    public IReadOnlyList<JobReport> Reports { get; set; } = [];
+    public bool NewReport { get; set; }
     public void Recalculate() { }
     public void OpenSettings() { }
     public ImTextureID? ItemIcon(uint item) => null;
@@ -56,10 +58,14 @@ internal static unsafe class Preview
         var width = args.Length > 3 ? int.Parse(args[3]) : 1000;
         var height = args.Length > 4 ? int.Parse(args[4]) : 800;
         var scale = args.Length > 5 ? float.Parse(args[5], System.Globalization.CultureInfo.InvariantCulture) : 1;
+        var heading = args.Length > 6 ? float.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture) : 1.18f; // other fonts have other line heights
+        var text = args.Length > 7 ? float.Parse(args[7], System.Globalization.CultureInfo.InvariantCulture) : 16;
         var host = new Host { Snapshot = JsonSerializer.Deserialize<IslandSnapshot>(File.ReadAllText(args[0])) };
         host.Plan = new Planner(host.Data).Build(host.Snapshot!);
         host.Agenda = new AgendaPlanner(host.Data, host.Workshops).Build(host.Snapshot!, host.Plan, args.Length > 2 ? DateTime.Parse(args[2]).ToUniversalTime() : DateTime.UtcNow, 8);
-        Directory.CreateDirectory(args[1]);
+        var steady = args[1] == "steady";
+        if (!steady)
+            Directory.CreateDirectory(args[1]);
 
         ImGui.CreateContext();
         var io = ImGui.GetIO();
@@ -75,9 +81,9 @@ internal static unsafe class Preview
 
         ushort[] icons = [0xE000, 0xF8FF, 0];
         var pin = System.Runtime.InteropServices.GCHandle.Alloc(icons, System.Runtime.InteropServices.GCHandleType.Pinned); // ImGui reads the range when it builds
-        Load("NotoSansCJKjp-Medium.otf", 16);
+        Load("NotoSansCJKjp-Medium.otf", text);
         Ui.TitleFont = new Font(Load("NotoSansCJKjp-Medium.otf", 24)).Push;
-        Ui.HeadingFont = new Font(Load("NotoSansCJKjp-Medium.otf", 16 * 1.18f)).Push;
+        Ui.HeadingFont = new Font(Load("NotoSansCJKjp-Medium.otf", 16 * heading)).Push;
         Ui.IconFont = new Font(Load("FontAwesome710FreeSolid.otf", 16, icons)).Push;
         io.Fonts.Build();
         var atlas = Enumerable.Range(0, io.Fonts.Textures.Size).Select(i => Atlas(io.Fonts, i)).Append(Decode("logo.png")).ToArray(); // big atlases have several textures
@@ -85,41 +91,156 @@ internal static unsafe class Preview
         pin.Free();
 
         var dashboard = new Dashboard(host);
+        var box = new QuestionBox();
+        SpendQuestion? question = null;
         var now = DateTime.Now;
+        host.Reports = [Example(), new JobReport { Name = "Tending the crops", Start = now.AddHours(-3), End = now.AddHours(-3).AddSeconds(41), Cowries = -24, Exp = 80, Steps = [new() { Name = "Tending the crops", State = StepState.Done, Lines = ["Sowed 2 plots."] }] }];
+        if (steady)
+        {
+            CheckSteady();
+            return;
+        }
+
         foreach (var page in Enum.GetValues<Dashboard.Page>())
             Shot(page.ToString(), page);
         host.Farm.Sell = true;
         Shot("Farm-sell", Dashboard.Page.Farm);
+        Shot("History-report", Dashboard.Page.History);
+        host.NewReport = true;
+        host.LastError = "Finish and upgrade buildings: Workshop 3: level II: Its sign does not offer an upgrade.";
+        Shot("Today-report", Dashboard.Page.Today);
+        host.LastError = null;
+        host.NewReport = false;
+        question = new(SpendKind.Granaries, "Send the granaries?", [("Granary 1 to Wild Woods, 5 more days", 250), ("Granary 2 to Fatal Falls, 5 more days", 250)], 1045);
+        Shot("Question", Dashboard.Page.Today);
+        question = null;
         host.RunningJob = "Tending the crops";
         host.Status = "Sowing, plot 7";
         Shot("Today-running", Dashboard.Page.Today);
         host.RunningJob = null;
-        host.LastError = "Feed animals: There is no Sweetfeed, and no apples to make it. Gather Island Apples first.\nTend crops: Could not sow in plot 4.";
         host.Live = false;
         Shot("Today-problem", Dashboard.Page.Today);
+
+        JobReport Example() => new()
+        {
+            Name = "Do everything", Start = now, End = now.AddSeconds(104), Cowries = -506, Exp = 240,
+            Steps =
+            [
+                new() { Name = "Choose the crafts", State = StepState.Done, Lines = ["Crafts chosen for about 22,814 cowries this week and next.", "From your animals: 6 Sanctuary Fang, 2 Sanctuary Fleece, 8 Sanctuary Fur", "To grow: 6 Wheat, 6 Popoto, 6 Onion, 12 Paprika, 12 Isleberry"] },
+                new() { Name = "Feed animals", State = StepState.Done, Lines = ["Fed 1 of 1 animals."] },
+                new() { Name = "Tend crops", State = StepState.Done, Lines = ["Bought 3 Wheat Seeds for 6 cowries.", "Sowed 2 plots.", "Watered 17 of 17 plots."] },
+                new() { Name = "Finish and upgrade buildings", State = StepState.Problem, Lines = ["Workshop 3: level II: Its sign does not offer an upgrade."] },
+                new() { Name = "Fill the agenda", State = StepState.Waiting },
+            ],
+        };
 
         void Shot(string name, Dashboard.Page page)
         {
             dashboard.Current = page;
-            for (var frame = 0; frame < 5; frame++)
-            {
-                ImGui.NewFrame();
-                Ui.Scale = scale;
-                Ui.PushTheme();
-                ImGui.SetNextWindowPos(Vector2.Zero);
-                ImGui.SetNextWindowSize(new Vector2(width, height));
-                ImGui.Begin("Island Steward");
-                ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * scale);
-                dashboard.Draw();
-                ImGui.PopStyleVar();
-                ImGui.End();
-                Ui.PopTheme();
-                ImGui.Render();
-            }
+            for (var frame = 0; frame < 15; frame++)
+                Frame();
 
             Png(Path.Combine(args[1], name + ".png"), Raster(ImGui.GetDrawData(), width, height, atlas), width, height);
             Console.WriteLine(name);
         }
+
+        // Nothing changes on the island here, so once a window has settled, every frame must be equal to the one before. If not, it flickers.
+        void CheckSteady()
+        {
+            var (sizes, bad) = (0, new List<string>());
+            foreach (var w in new[] { 500, 740, 780, 860, 1000, 1300 })
+            {
+                for (var h = 300; h <= 1100; h += 20)
+                {
+                    foreach (var page in Enum.GetValues<Dashboard.Page>())
+                    foreach (var (kickWidth, kickHeight, kicks, wheel) in new[] { (w, h, 0, 0), (500, h, 1, 0), (w, 300, 2, 0), (w, h - 20, 1, 0), (w, h, 0, 1), (w, h, 0, 3) })
+                    {
+                        // Resizing a window, or a font that finishes loading, can start a flicker that never ends.
+                        dashboard.Current = page;
+                        (width, height) = ((int)(kickWidth * scale), (int)(kickHeight * scale));
+                        for (var frame = 0; frame < kicks; frame++)
+                            Frame();
+                        (width, height) = ((int)(w * scale), (int)(h * scale));
+                        for (var frame = 0; frame < wheel; frame++)
+                            Scroll(-1);
+
+                        for (var frame = 0; frame < 10; frame++)
+                            Frame();
+                        var before = Shape(ImGui.GetDrawData());
+                        var same = true;
+                        for (var frame = 0; frame < 8; frame++)
+                        {
+                            Frame();
+                            same &= Shape(ImGui.GetDrawData()) == before;
+                        }
+
+                        if (wheel > 0)
+                            Scroll(100);
+
+                        sizes++;
+                        if (!same)
+                            bad.Add($"{page} {w}x{h}");
+                    }
+                }
+            }
+
+            Console.WriteLine($"scale {scale}, headings {heading}, text {text}: {bad.Count} of {sizes} flicker. {string.Join(", ", bad.GroupBy(b => b.Split('x')[0]).Select(g => $"{g.Key}: {g.Count()}, first {g.First()}"))}");
+            Environment.ExitCode = bad.Count > 0 ? 1 : 0;
+        }
+
+        // The first frame tells ImGui what the mouse is over, the second one scrolls it. Then the mouse leaves again.
+        void Scroll(float lines)
+        {
+            io.MousePos = new Vector2(width - (3 * scale), height / 2f);
+            Frame();
+            io.MouseWheel = lines;
+            Frame();
+            io.MouseWheel = 0;
+            io.MousePos = new Vector2(-float.MaxValue);
+            Frame();
+        }
+
+        void Frame()
+        {
+            io.DisplaySize = new Vector2(width, height);
+            ImGui.NewFrame();
+            Ui.Scale = scale;
+            Ui.PushTheme();
+            ImGui.SetNextWindowPos(Vector2.Zero);
+            ImGui.SetNextWindowSize(new Vector2(width, height));
+            ImGui.Begin("Island Steward");
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * scale);
+            dashboard.Draw();
+            ImGui.PopStyleVar();
+            ImGui.End();
+            if (question != null)
+            {
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Ui.Size(18, 16));
+                ImGui.SetNextWindowPos(new Vector2(width, height) / 2, ImGuiCond.Always, new Vector2(.5f));
+                ImGui.SetNextWindowFocus();
+                ImGui.Begin("Island Steward asks", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse);
+                box.Draw(question, (_, _) => { });
+                ImGui.End();
+                ImGui.PopStyleVar();
+            }
+
+            Ui.PopTheme();
+            ImGui.Render();
+        }
+    }
+
+    private static int Shape(ImDrawDataPtr data)
+    {
+        var hash = default(HashCode);
+        for (var l = 0; l < data.CmdListsCount; l++)
+        {
+            var list = new ImDrawListPtr(data.CmdLists[l]);
+            hash.AddBytes(new ReadOnlySpan<byte>(list.VtxBuffer.Data, list.VtxBuffer.Size * sizeof(ImDrawVert)));
+            for (var c = 0; c < list.CmdBuffer.Size; c++)
+                hash.Add(list.CmdBuffer[c].ClipRect);
+        }
+
+        return hash.ToHashCode();
     }
 
     private static (nint Pixels, int Width, int Height) Atlas(ImFontAtlasPtr fonts, int index)
