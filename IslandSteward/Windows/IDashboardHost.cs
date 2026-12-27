@@ -6,7 +6,7 @@ using IslandSteward.Planning;
 
 namespace IslandSteward.Windows;
 
-public enum JobKind { Everything, Animals, Crops, Buildings, Granaries, Gather, Agenda, FarmExp, FarmItems }
+public enum JobKind { Everything, Animals, Crops, Buildings, Granaries, Gather, Agenda, FarmExp, FarmItems, FixCrops, Quest }
 
 /// <summary>All the dashboard knows about the plugin. It uses no game or plugin services, so tools/Preview can draw it without the game.</summary>
 public interface IDashboardHost
@@ -62,6 +62,9 @@ public interface IDashboardHost
     void Recalculate();
 
     void OpenSettings();
+
+    /// <summary>Opens the island's map with a flag.</summary>
+    void ShowOnMap(float x, float y, string name);
 
     ImTextureID? ItemIcon(uint item);
 

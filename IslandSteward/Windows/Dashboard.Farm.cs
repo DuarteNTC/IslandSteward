@@ -13,11 +13,16 @@ namespace IslandSteward.Windows;
 public sealed partial class Dashboard
 {
     private const int MostItems = Chores.StackSize;
-    private static readonly (FarmEnd End, string Text)[] FarmEnds = [(FarmEnd.NextRank, "At the next rank"), (FarmEnd.Hour, "After 1 hour"), (FarmEnd.Stop, "When I press Stop")];
+    private static readonly (FarmEnd End, string Text)[] FarmEnds =
+        [(FarmEnd.NextRank, "At the next rank"), (FarmEnd.Hour, "After 1 hour"), (FarmEnd.Time, "After a time I set"), (FarmEnd.Stop, "When I press Stop")];
+
+    private static readonly (FarmAfter After, string Text)[] FarmAfters =
+        [(FarmAfter.Nothing, "Do nothing"), (FarmAfter.LogOut, "Log out"), (FarmAfter.CloseGame, "Close the game"), (FarmAfter.ShutDown, "Shut down the PC")];
 
     private AgendaPlanner? farmPlanner; // made on first use: the host has no data yet when the window is created
     private string? farmItem;
     private int farmGoal = 100;
+    private string? farmTime; // while it is being typed
 
     private void DrawFarm()
     {
@@ -38,19 +43,7 @@ public sealed partial class Dashboard
         ImGui.SameLine();
         this.LoopCard(Farming.Air, FontAwesomeIcon.Feather, Ui.Blue, width, farm.Air, () => farm.Air = true);
 
-        ImGui.AlignTextToFramePadding();
-        ImGui.Text("Stop");
-        var last = this.Snapshot.Rank >= Planner.MaxRank;
-        if (last && farm.End == FarmEnd.NextRank)
-            farm.End = FarmEnd.Stop;
-        foreach (var (end, text) in FarmEnds.Where(e => !last || e.End != FarmEnd.NextRank))
-        {
-            ImGui.SameLine(0, 6 * Ui.Scale);
-            if (!Choice(text, farm.End == end))
-                continue;
-            farm.End = end;
-            host.SaveFarm();
-        }
+        this.DrawFarmEnd(farm);
 
         var sell = farm.Sell;
         if (ImGui.Checkbox("Sell when an item is full", ref sell))
@@ -78,6 +71,96 @@ public sealed partial class Dashboard
         using (ImRaii.Disabled(lacks != null))
             this.JobButton(JobKind.FarmExp, "Start farming EXP", new Vector2(Ui.WidthOf("Start farming EXP", true), 40 * Ui.Scale), lacks == null, FontAwesomeIcon.Play);
     });
+
+    /// <summary>When farming ends, and what happens then.</summary>
+    private void DrawFarmEnd(FarmSettings farm)
+    {
+        var last = this.Snapshot.Rank >= Planner.MaxRank;
+        if (last && farm.End == FarmEnd.NextRank)
+            farm.End = FarmEnd.Stop;
+        var labels = new[] { "Stop farming", "And then" };
+        var column = ImGui.GetCursorPosX() + labels.Max(l => ImGui.CalcTextSize(l).X) + (14 * Ui.Scale);
+        var width = 190 * Ui.Scale;
+
+        Label(labels[0]);
+        if (Pick("##end", width, [.. FarmEnds.Where(e => !last || e.End != FarmEnd.NextRank)], farm.End) is { } end)
+        {
+            farm.End = end;
+            host.SaveFarm();
+        }
+
+        if (farm.End == FarmEnd.Time)
+        {
+            var field = 64 * Ui.Scale;
+            ImGui.SameLine();
+            if (ImGui.GetContentRegionAvail().X < field + ImGui.CalcTextSize(" hh:mm").X + ImGui.GetStyle().ItemSpacing.X)
+            {
+                ImGui.NewLine();
+                ImGui.SetCursorPosX(column);
+            }
+
+            var text = this.farmTime ?? Farming.TimeText(farm.Minutes);
+            ImGui.SetNextItemWidth(field);
+            if (ImGui.InputText("##time", ref text, 5))
+                this.farmTime = text;
+            if (ImGui.IsItemDeactivated())
+            {
+                // What is no time is thrown away, and the old one is shown again.
+                if (this.farmTime != null && Farming.ParseTime(this.farmTime) is { } minutes)
+                {
+                    farm.Minutes = minutes;
+                    host.SaveFarm();
+                }
+
+                this.farmTime = null;
+            }
+
+            Ui.Tooltip("How long to farm, in hours and minutes. For example 01:30 for one and a half hours. The longest is 23:59.");
+            ImGui.SameLine();
+            ImGui.TextDisabled("hh:mm");
+        }
+
+        Label(labels[1]);
+        using (ImRaii.Disabled(farm.End == FarmEnd.Stop))
+        {
+            if (Pick("##after", width, FarmAfters, farm.End == FarmEnd.Stop ? FarmAfter.Nothing : farm.After) is { } after)
+            {
+                farm.After = after;
+                host.SaveFarm();
+            }
+        }
+
+        if (farm.End == FarmEnd.Stop)
+            Ui.Note("Pick another end above if something should happen afterwards.");
+        else if (farm.After != FarmAfter.Nothing)
+            Ui.Note("This happens at once, without asking again. It does not happen if you press Stop or if farming fails." + (farm.After == FarmAfter.ShutDown ? " Save your work in other programs first: one with unsaved work can keep the PC on." : string.Empty));
+
+        void Label(string text)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text(text);
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(column);
+        }
+    }
+
+    /// <summary>A drop-down list. Returns the new choice, or null if it stays.</summary>
+    private static T? Pick<T>(string id, float width, (T Value, string Text)[] options, T current)
+        where T : struct
+    {
+        T? result = null;
+        ImGui.SetNextItemWidth(width);
+        using var list = ImRaii.Combo(id, options.FirstOrDefault(o => o.Value.Equals(current)).Text ?? string.Empty);
+        if (!list)
+            return result;
+        foreach (var (value, text) in options)
+        {
+            if (ImGui.Selectable(text, value.Equals(current)))
+                result = value;
+        }
+
+        return result;
+    }
 
     private void LoopCard(FarmLoop loop, FontAwesomeIcon icon, Vector4 color, float width, bool on, Action pick)
     {

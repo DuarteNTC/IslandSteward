@@ -19,6 +19,9 @@ public sealed class Runner : IDisposable
     private const int LogSize = 200, ReportsKept = 20;
     private readonly string logFile, reportFile;
     private readonly Func<(int Cowries, int Exp)> measure;
+    private const int TalkMilliseconds = 300;
+    private static long nextTalk;
+    private static string lastTalk = string.Empty;
     private bool? answer;
     private readonly Navmesh navmesh;
     private CancellationTokenSource? cancel;
@@ -60,7 +63,8 @@ public sealed class Runner : IDisposable
 
     private JobReport? Report => this.Running ? this.Reports.FirstOrDefault() : null;
 
-    public void Start(string name, Func<CancellationToken, Task> job)
+    /// <param name="finished">Runs after the job, but not if it was stopped or failed.</param>
+    public void Start(string name, Func<CancellationToken, Task> job, Action? finished = null)
     {
         if (this.Running)
             return;
@@ -81,6 +85,7 @@ public sealed class Runner : IDisposable
         _ = Plugin.Framework.Run(async () =>
         {
             (int Cowries, int Exp)? before = null;
+            var done = false;
             try
             {
                 if (!IslandReader.IsOnOwnIsland())
@@ -91,6 +96,7 @@ public sealed class Runner : IDisposable
                 await job(token);
                 report.EndStep(StepState.Done);
                 this.Write("Finished: " + name);
+                done = true;
             }
             catch (OperationCanceledException)
             {
@@ -118,6 +124,9 @@ public sealed class Runner : IDisposable
                 this.Finish(report, before);
                 this.Current = null;
             }
+
+            if (done)
+                finished?.Invoke();
         });
     }
 
@@ -196,6 +205,9 @@ public sealed class Runner : IDisposable
 
     public void Show(string status) => this.Status = status;
 
+    /// <summary>A quest is being done, so a scene may take the character off the island for a moment.</summary>
+    public static bool ScenesExpected { get; set; }
+
     /// <summary>Waits a time, and stops the job if the player left the island.</summary>
     public static async Task Wait(int milliseconds, CancellationToken token)
     {
@@ -204,10 +216,25 @@ public sealed class Runner : IDisposable
         {
             await Plugin.Framework.DelayTicks(1, token);
             token.ThrowIfCancellationRequested();
-            if (!IslandReader.IsOnOwnIsland())
+            if (!IslandReader.IsOnOwnIsland() && !(ScenesExpected && GameActions.InScene))
                 throw new JobException("You are no longer on your island.");
+            ReadOn();
         }
         while (Environment.TickCount64 < end);
+    }
+
+    /// <summary>
+    /// A mammet can say something before or after its window opens. Nothing goes on until that text box is clicked away.
+    /// Every job waits through here, so it cannot get stuck on one.
+    /// </summary>
+    private static void ReadOn()
+    {
+        if (Environment.TickCount64 < nextTalk || GameActions.ReadOn() is not { } text)
+            return;
+        nextTalk = Environment.TickCount64 + TalkMilliseconds;
+        if (text != lastTalk)
+            Plugin.Log.Information("Clicked on: {Text}", text);
+        lastTalk = text;
     }
 
     /// <summary>Waits until something is true. Returns false when it takes too long.</summary>

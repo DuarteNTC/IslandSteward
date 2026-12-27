@@ -2,7 +2,7 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
     <!-- The release tag must match this version: 0.1.0.0 is released with tag v0.1.0.0 -->
-    <Version>0.7.0.0</Version>
+    <Version>0.10.0.0</Version>
 
     <!-- Plugin manifest. DalamudPackager turns these into IslandSteward.json at build time. -->
     <Name>Island Steward</Name>
@@ -17,7 +17,7 @@ Commands:
     <RepoUrl>https://github.com/DuarteNTC/IslandSteward</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/DuarteNTC/IslandSteward/main/images/icon.png</IconUrl>
     <Tags>utility</Tags>
-    <Changelog>Asks before it spends cowries on granaries and seeds. The History page shows what each run did, step by step. Fixes for buying seeds, upgrading level I buildings, and a flickering menu.</Changelog>
+    <Changelog>New Quests page: every island quest with what it needs, and a button that does the open one. After farming, it logs out, closes the game or shuts down the PC at once, without a countdown. Farm EXP keeps going: it sells along a fixed way to the exporter, goes back to the loop by itself, and starts again after a problem until the end you chose. Makes the walk map again only when a building is finished, never in the middle of an EXP farm. Farm EXP follows the exact routes of Explorer's Icebox, so it no longer gets stuck on rocks, and starts again from the base if something is in the way. Fixes the crops: replaces plants that nothing needs when a craft in your agenda would lack its crops. Farm EXP runs for a time you set, and can log out, close the game or shut down the PC when it is done. The shopping list now says for every craft what to plant, which animals to catch, what to gather and where to send the granaries, and whether it comes in time. Clicks through what mammets say. Reads every agenda day correctly, fills next week completely, and moves its rest days when that earns more. Knows which animals have already eaten, opens signs and shops faster, and tells what it gathered.</Changelog>
   </PropertyGroup>
 
   <ItemGroup>

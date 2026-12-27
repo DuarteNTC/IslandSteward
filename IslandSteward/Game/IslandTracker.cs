@@ -92,12 +92,14 @@ public sealed class IslandTracker : IDisposable
         this.plannedAt = DateTime.UtcNow;
         var result = new TaskCompletionSource<AgendaPlan?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        var mayChoose = Plugin.Instance.Configuration.ChooseRestDays;
+
         // A low-priority thread of its own, so the game does not stutter. The solver keeps scratch data, so each run gets a new planner.
         var thread = new Thread(() =>
         {
             try
             {
-                var agenda = new AgendaPlanner(this.Data, this.Workshops).Build(snapshot, plan, DateTime.UtcNow, cancel: source.Token);
+                var agenda = new AgendaPlanner(this.Data, this.Workshops) { MayChooseRestDays = mayChoose }.Build(snapshot, plan, DateTime.UtcNow, cancel: source.Token);
                 Plugin.Framework.RunOnTick(() =>
                 {
                     if (this.planning == source)
@@ -167,6 +169,7 @@ public sealed class IslandTracker : IDisposable
         if (snapshot == null)
             return;
 
+        snapshot = snapshot with { Sown = CropClock.Carry(this.Snapshot?.Sown ?? [], snapshot.Crops, now) };
         this.Snapshot = snapshot;
         this.Plan = this.planner.Build(snapshot);
         if (arrived)

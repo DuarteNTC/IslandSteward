@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using IslandSteward.Data;
 using IslandSteward.Game;
 
 namespace IslandSteward.Planning;
@@ -19,6 +20,9 @@ public static class Chores
     /// <summary>Growth 1 to 3 are sprout, seedling and blossom. It is not proven yet whether 3 or 4 is the ripe one.</summary>
     public const int Blossom = 3;
 
+    /// <summary>Button text of the crops card when plants should be replaced, which is a job of its own.</summary>
+    public const string FixCrops = "Fix crops";
+
     public static List<Chore> Today(IslandSnapshot s, Plan plan, AgendaPlan? agenda, int granaryDays) =>
         [Animals(s), Crops(s, agenda), Buildings(s, plan), Granaries(s, granaryDays)];
 
@@ -26,18 +30,40 @@ public static class Chores
     public static Dictionary<string, int> MissingToGather(AgendaPlan? plan) =>
         plan?.Needs.Where(n => n is { Source: SourceKind.Gather, Reachable: true, Missing: > 0 }).ToDictionary(n => n.Item, n => Math.Min(n.Need, StackSize)) ?? [];
 
-    /// <summary>What the recipes of the planned crafts, and the next buildings, still lack: one line for each place it comes from.</summary>
+    /// <summary>What to do so that every planned craft, and the next buildings, get their materials. Then what is on the way already.</summary>
     public static List<string> ToDo(AgendaPlan plan)
     {
-        var lines = plan.Needs.Where(n => n.Missing > 0).GroupBy(n => n.Source is SourceKind.Gather && !n.Reachable ? "Not reachable yet" : n.Source switch
-        {
-            SourceKind.Gather => "To gather",
-            SourceKind.Crop => "To grow",
-            SourceKind.Animal => "From your animals",
-            _ => "From the granaries",
-        }).Select(g => $"{g.Key}: {string.Join(", ", g.Select(n => $"{n.Missing} {Planner.Short(n.Item)}"))}").ToList();
+        var lines = plan.Supply.Where(l => l.State is not (SupplyState.OnTheWay or SupplyState.Closed or SupplyState.DoNow) || (l.State == SupplyState.DoNow && l.Source != SourceKind.Gather))
+            .Select(l => $"{Verb(l)}: {Amount(l)}. {l.Text}{Who(l)}").ToList();
+        AddList("To gather", plan.Supply.Where(l => l is { State: SupplyState.DoNow, Source: SourceKind.Gather }));
+        foreach (var (source, title) in new[] { (SourceKind.Crop, "Growing in time"), (SourceKind.Animal, "Your animals bring in time"), (SourceKind.Granary, "Your granaries bring in time") })
+            AddList(title, plan.Supply.Where(l => l.State == SupplyState.OnTheWay && l.Source == source));
+        AddList("Not reachable yet", plan.Supply.Where(l => l.State == SupplyState.Closed));
         return lines.Count > 0 ? lines : ["Every material is already there."];
+
+        void AddList(string title, IEnumerable<SupplyLine> some)
+        {
+            var text = string.Join(", ", some.Select(l => $"{l.Lacking} {Planner.Short(l.Item)}"));
+            if (text.Length > 0)
+                lines.Add($"{title}: {text}");
+        }
+
+        static string Amount(SupplyLine l) => $"{(l.Short > 0 ? l.Short : l.Lacking)} {Planner.Short(l.Item)}";
+
+        static string Who(SupplyLine l) => l is { State: SupplyState.DoNow, Catch.Count: > 0 }
+            ? $" Easiest: {l.Catch[0].Name}, around {Place(l.Catch[0])} on the map, with a {l.Catch[0].Restraint}." : string.Empty;
     }
+
+    public static string Place(WildAnimal animal) => FormattableString.Invariant($"{animal.MapX:0.#}, {animal.MapY:0.#}");
+
+    private static string Verb(SupplyLine l) => (l.Source, l.State) switch
+    {
+        (_, SupplyState.TooLate) => "At risk",
+        (_, SupplyState.Replace) => "To replace",
+        (SourceKind.Crop, _) => "To plant",
+        (SourceKind.Animal, _) => "To catch",
+        _ => "To send for",
+    };
 
     private static Chore Animals(IslandSnapshot s)
     {
@@ -58,7 +84,8 @@ public static class Chores
         var empty = mine.Count(c => c.Type == 0);
         var ripe = mine.Count(c => c.Type != 0 && c.Growth >= Blossom);
         var dry = mine.Count(c => c.Type != 0 && c.Water < FullWater);
-        var tasks = new[] { empty, ripe, dry }.Count(n => n > 0);
+        var fixes = agenda?.Fixes ?? [];
+        var tasks = new[] { empty, ripe, dry, fixes.Count }.Count(n => n > 0);
         if (s.Crops.Count == 0)
             return new(ChoreKind.Crops, 0, "No cropland yet", "Build it first", "Check crops");
         if (ripe > 0)
@@ -70,6 +97,8 @@ public static class Chores
             return new(ChoreKind.Crops, tasks, $"{Count(empty, "plot", "plots")} empty", what, "Plant");
         }
 
+        if (fixes.Count > 0)
+            return new(ChoreKind.Crops, tasks, $"{Count(fixes.Count, "plot", "plots")} to replace", string.Join(", ", fixes.Select(f => $"{Planner.Short(f.New.Crop)} for {Planner.Short(f.Old.Crop)}").Distinct()), FixCrops);
         return dry > 0 ? new(ChoreKind.Crops, tasks, $"{Count(dry, "plot", "plots")} dry", "Nothing is ripe yet", "Water")
             : new(ChoreKind.Crops, 0, "All growing", "Nothing to do yet", "Check crops");
     }

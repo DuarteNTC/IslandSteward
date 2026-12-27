@@ -35,22 +35,3 @@ public sealed record Goal(string Name, GoalKind Kind, int Rank, int Exp, int Cow
 }
 
 public sealed record BuildingUpgrade(GoalKind Kind, int Slot, int Level);
-
-public sealed record QuestInfo(uint Id, string Name, int Rank, string Reward, string? Vision);
-
-public static class Quests
-{
-    /// <summary>Main story quest needed for the last island quest.</summary>
-    public const uint GrowingLight = 70286;
-
-    // In order. Each one also needs the one before it.
-    public static readonly QuestInfo[] All =
-    [
-        new(70179, "Seeking Sanctuary", 1, "Unlocks the island", null),
-        new(70181, "The Land, Wind, and Sea", 9, "Isle Farmhand's set, flying from rank 10", "The Perfect Paradise"),
-        new(70265, "A Far Eastern Yarn", 12, "Isle Shepherd's set", null),
-        new(70299, "An Ideal Marriage", 15, "Baronial set, Uncharted Course landmark", "The Land of Luxury"),
-        new(70329, "The Sweetest Thing", 19, "Recreationisle set, Aetherial Arbor landmark", "An Idyllic Island"),
-        new(70330, "Where Worries Melt Away", 19, "Garlean Cheese, end of the story", null),
-    ];
-}

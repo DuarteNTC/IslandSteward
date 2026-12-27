@@ -77,7 +77,7 @@ public sealed partial class Dashboard
                 Ui.Note(chore.Detail);
                 var height = 38 * Ui.Scale;
                 Ui.ToBottom("cards", height);
-                this.JobButton(job, chore.Action, new Vector2(ImGui.GetContentRegionAvail().X, height));
+                this.JobButton(chore.Action == Chores.FixCrops ? JobKind.FixCrops : job, chore.Action, new Vector2(ImGui.GetContentRegionAvail().X, height));
             });
         }
     }
@@ -181,32 +181,41 @@ public sealed partial class Dashboard
     private List<string> CraftsOf(PlannedDay day) =>
         [.. day.Workshops.SelectMany(w => w).GroupBy(s => s.Craft).OrderByDescending(g => g.Count() * host.Workshops.Crafts[g.Key - 1].Value).Select(g => host.Workshops.Crafts[g.Key - 1].Name)];
 
-    /// <summary>What the plan lacks, grouped by who can get it.</summary>
+    /// <summary>What has to be done so that the planned crafts get their materials, grouped by who can get it. What is on the way comes last.</summary>
     private void DrawMissing(bool withBuildings)
     {
         if (host.Agenda is not { } plan)
             return;
-        var missing = plan.Needs.Where(n => n.Missing > 0 && (withBuildings || n.By != DateTime.MaxValue || n.Reachable)).ToList();
+        var lines = plan.Supply.Where(l => withBuildings || l.Needed != DateTime.MaxValue || l.State is SupplyState.DoNow or SupplyState.OnTheWay).ToList();
         Ui.Panel("missing", () =>
         {
-            Ui.Heading(missing.Count == 0 ? "You have everything the plan needs" : withBuildings ? "Still missing for the workshops and your next buildings" : "Still missing for that plan");
-            var rows = missing.GroupBy(n => (n.Source, n.Reachable || n.Source != SourceKind.Gather)).OrderBy(g => !g.Key.Item2).ThenBy(g => g.Min(n => n.By));
-            foreach (var row in rows)
+            var open = lines.Any(l => l.State is not (SupplyState.OnTheWay or SupplyState.Closed));
+            Ui.Heading(lines.Count == 0 ? "You have everything the crafts need" : open ? "To do for the planned crafts" : "Everything the crafts still need is on its way");
+            foreach (var row in lines.Where(l => l.State is not (SupplyState.OnTheWay or SupplyState.Closed)).GroupBy(l => l.Source).OrderBy(g => g.Min(l => l.State)))
             {
                 var (icon, color, title, action, job) = row.Key switch
                 {
-                    (SourceKind.Animal, _) => (FontAwesomeIcon.Paw, Ui.Orange, "From your animals", "Feed and collect", JobKind.Animals),
-                    (SourceKind.Crop, _) => (FontAwesomeIcon.Seedling, Ui.Green, "From your crops", "Tend crops", JobKind.Crops),
-                    (SourceKind.Granary, _) => (FontAwesomeIcon.Warehouse, Ui.Gold, "From the granaries", "Send granaries", JobKind.Granaries),
-                    (_, true) => (FontAwesomeIcon.Leaf, Ui.Blue, "To gather", "Gather", JobKind.Gather),
-                    _ => (FontAwesomeIcon.Lock, Ui.Grey, "Not reachable yet, needs a tool or flying", (string?)null, JobKind.Gather),
+                    SourceKind.Animal => (FontAwesomeIcon.Paw, Ui.Orange, "Animals to catch", "Show me", (JobKind?)null),
+                    SourceKind.Crop when row.Any(l => l.State == SupplyState.Replace) => (FontAwesomeIcon.Seedling, Ui.Green, "To replace and plant", Chores.FixCrops, JobKind.FixCrops),
+                    SourceKind.Crop => (FontAwesomeIcon.Seedling, Ui.Green, "To plant", "Tend crops", JobKind.Crops),
+                    SourceKind.Granary => (FontAwesomeIcon.Warehouse, Ui.Gold, "From the granaries", "Send granaries", JobKind.Granaries),
+                    _ => (FontAwesomeIcon.Leaf, Ui.Blue, "To gather", "Gather", JobKind.Gather),
                 };
-                this.DrawRow(icon, color, title, string.Join(", ", row.OrderBy(n => n.By).Select(n => $"{n.Missing} {Planner.Short(n.Item).Replace("Sanctuary ", string.Empty)}")), action, job);
+                this.DrawRow(icon, color, title, string.Join("\n", row.Select(l => l.Source == SourceKind.Gather ? $"{l.Lacking} {Name(l)}" : $"{(l.Short > 0 ? l.Short : l.Lacking)} {Name(l)}. {l.Text}")), action, job);
             }
+
+            var coming = lines.Where(l => l.State == SupplyState.OnTheWay).ToList();
+            if (coming.Count > 0)
+                this.DrawRow(FontAwesomeIcon.Check, Ui.Good, "On the way, in time", string.Join(", ", coming.Select(l => $"{l.Lacking} {Name(l)}")), null, null);
+            var closed = lines.Where(l => l.State == SupplyState.Closed).ToList();
+            if (closed.Count > 0)
+                this.DrawRow(FontAwesomeIcon.Lock, Ui.Grey, "Not reachable yet, needs a tool or flying", string.Join(", ", closed.Select(l => $"{l.Lacking} {Name(l)}")), null, null);
         });
+
+        static string Name(SupplyLine l) => Planner.Short(l.Item).Replace("Sanctuary ", string.Empty);
     }
 
-    private void DrawRow(FontAwesomeIcon icon, Vector4 color, string title, string text, string? action, JobKind job)
+    private void DrawRow(FontAwesomeIcon icon, Vector4 color, string title, string text, string? action, JobKind? job)
     {
         var top = ImGui.GetCursorPosY();
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
@@ -225,7 +234,10 @@ public sealed partial class Dashboard
             return;
         var bottom = ImGui.GetCursorPosY();
         ImGui.SetCursorPos(new Vector2(right - width, top));
-        this.JobButton(job, $"{action}##row", new Vector2(width, 34 * Ui.Scale));
+        if (job is { } kind)
+            this.JobButton(kind, $"{action}##row", new Vector2(width, 34 * Ui.Scale));
+        else if (Ui.Button($"{action}##{title}", new Vector2(width, 34 * Ui.Scale)))
+            this.Current = Page.Shopping;
         ImGui.SetCursorPosY(Math.Max(bottom, ImGui.GetCursorPosY()));
     }
 

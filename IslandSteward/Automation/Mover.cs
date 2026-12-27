@@ -21,27 +21,38 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
     private string flightStatus = string.Empty;
 
     /// <summary>Goes to a place. False if it cannot be reached. The character does not move at all if there is no way.</summary>
-    public async Task<bool> GoTo(Vector3 target, float range, CancellationToken token, bool ride = true, bool fly = true)
+    /// <param name="reach">How close to the target the map has to lead. More than 1 for mammets behind a counter.</param>
+    /// <param name="newMap">Whether vnavmesh may make its map again first.</param>
+    /// <param name="escort">Someone follows or something is carried: walks all the way, without mount, sprint or Isle Return.</param>
+    public async Task<bool> GoTo(Vector3 target, float range, CancellationToken token, bool ride = true, bool fly = true, float reach = 1, bool newMap = true, bool escort = false)
     {
         if (InRange(target, range))
             return true;
-        await this.PrepareMap(token);
-        await this.ReturnIfShorter(target, token);
+        if (newMap)
+            await this.PrepareMap(token);
+        else
+            await this.WaitForMesh(token);
+        ride &= !escort;
+        if (!escort)
+            await this.ReturnIfShorter(target, token);
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            if (attempt == 4 && !await this.IsleReturn(token))
+            if (attempt == 4 && (escort || !await this.IsleReturn(token)))
                 return false;
-            await this.GetReady(target, attempt == 3, ride, token);
+            await this.GetReady(target, attempt == 3 || escort, ride, !escort, token);
 
             var goal = navmesh.Nearest(target) ?? target;
-            var (path, flying) = await this.FindWay(goal, ride && fly && attempt < 2, token);
+            var (path, flying) = await this.FindWay(goal, ride && fly && attempt < 2, reach, token);
             if (path == null)
             {
+                if (escort)
+                    return false;
+
                 // Either the goal is closed off, or the character stands somewhere closed off. Only the second one can be helped.
                 var fromBase = await navmesh.Find(Base, goal, false).WaitAsync(TimeSpan.FromSeconds(30), token);
                 await Runner.Wait(1, token);
-                if (!WalkMap.IsWhole(fromBase) || !await this.IsleReturn(token))
+                if (!WalkMap.IsWhole(fromBase, reach) || !await this.IsleReturn(token))
                     return false;
                 continue;
             }
@@ -79,7 +90,7 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
     /// The way to a goal, in the air or on the ground. Far trips try the air first and near ones the ground, and each falls back to the other.
     /// Null if neither reaches the goal.
     /// </summary>
-    private async Task<(List<Vector3>? Path, bool Flying)> FindWay(Vector3 goal, bool mayFly, CancellationToken token)
+    private async Task<(List<Vector3>? Path, bool Flying)> FindWay(Vector3 goal, bool mayFly, float reach, CancellationToken token)
     {
         if (GameActions.Mounted && this.flightStatus != GameActions.FlightStatus)
         {
@@ -94,8 +105,13 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
         {
             if (air)
             {
-                if (await this.FindInAir(goal, token) is { } flight && await this.TakeOff(token))
-                    return (flight, true);
+                if (await this.FindInAir(goal, token) is { } flight)
+                {
+                    if (await this.TakeOff(token))
+                        return (flight, true);
+                    runner.Say("Could not take off, so it goes on the ground.");
+                }
+
                 continue;
             }
 
@@ -103,7 +119,7 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
                 await this.GetOff(token);
             var walk = await navmesh.Find(GameActions.Position, goal, false).WaitAsync(TimeSpan.FromSeconds(30), token);
             await Runner.Wait(1, token);
-            if (WalkMap.IsWhole(walk))
+            if (WalkMap.IsWhole(walk, reach))
                 return (walk, false);
         }
 
@@ -145,7 +161,107 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
         if (GameActions.Flying)
             return true;
         this.noTakeOffBefore = Environment.TickCount64 + WaitAfterFailedTakeOffMs;
-        runner.Say("Could not take off, so it goes on the ground.");
+        return false;
+    }
+
+    /// <summary>
+    /// Goes along a fixed way in straight lines, without searching a path: the way itself was made to avoid everything.
+    /// Ends exactly at its last point. False if the character got stuck.
+    /// </summary>
+    public async Task<bool> FollowWay(IReadOnlyList<Vector3> way, bool ride, bool fly, CancellationToken token)
+    {
+        const float exact = 0.6f;
+        var goal = way[^1];
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            if (InRange(goal, exact) && !GameActions.Flying)
+                return true;
+            await Runner.Until(() => !GameActions.Busy, 8000, token);
+            if ((ride || fly) && !await this.MountUp(token) && fly)
+                return false;
+            if (!GameActions.Mounted)
+                GameActions.General(GameActions.IsleSprint);
+
+            await this.TakeOver(token);
+            var start = GameActions.Position;
+            var rest = attempt == 0 ? [.. way] : WalkMap.Rest(way, start);
+            if (fly && !GameActions.Flying)
+            {
+                if (!await this.TakeOff(token))
+                    return false;
+                rest = WalkMap.AfterTakeOff(rest, start);
+            }
+
+            navmesh.Follow(rest, fly);
+            if (await this.WatchWay(rest, exact, token))
+                return true;
+            await this.TakeOver(token);
+            if (GameActions.Flying)
+                continue;
+            GameActions.General(GameActions.Jump);
+            await Runner.Wait(500, token);
+        }
+
+        return InRange(goal, exact);
+    }
+
+    /// <summary>To the place where Isle Return arrives and the fixed ways begin. Never waits for a new map: a farm that runs for hours must not stop for it.</summary>
+    public async Task<bool> GoToBase(CancellationToken token)
+    {
+        await this.WaitForMesh(token);
+        if (InRange(Base, 5) && !GameActions.Flying)
+            return true;
+        var far = Vector3.Distance(GameActions.Position, Base) > 80;
+        return (far && await this.IsleReturn(token)) || await this.GoTo(Base, 1, token, newMap: false) || await this.IsleReturn(token);
+    }
+
+    private async Task<bool> MountUp(CancellationToken token)
+    {
+        for (var attempt = 0; attempt < 4 && !GameActions.Mounted; attempt++)
+        {
+            await Runner.Until(() => !GameActions.Busy, 5000, token);
+            GameActions.Mount(config.Mount);
+            await Runner.Until(() => GameActions.Mounted && !GameActions.Busy, 4000, token);
+        }
+
+        return GameActions.Mounted;
+    }
+
+    /// <summary>
+    /// True when the last point is reached. vnavmesh can stop at an obstacle and then search a way to the last point by itself,
+    /// so the character only counts as stuck if that does not get it any further either.
+    /// </summary>
+    private async Task<bool> WatchWay(List<Vector3> way, float range, CancellationToken token)
+    {
+        var length = Vector3.Distance(GameActions.Position, way[0]) + way.Zip(way.Skip(1), Vector3.Distance).Sum();
+        var end = Environment.TickCount64 + 15000 + (long)(length * 400);
+        var last = GameActions.Position;
+        var movedAt = Environment.TickCount64;
+        var stoppedAt = long.MaxValue;
+        while (Environment.TickCount64 < end)
+        {
+            await Runner.Wait(20, token);
+            var now = Environment.TickCount64;
+            if (navmesh.Running || navmesh.Retrying)
+                stoppedAt = long.MaxValue;
+            else if (InRange(way[^1], range))
+                return true;
+            else if (stoppedAt == long.MaxValue)
+                stoppedAt = now;
+            else if (now - stoppedAt > 400)
+                return false;
+
+            if (Vector3.Distance(GameActions.Position, last) > 0.5f)
+            {
+                last = GameActions.Position;
+                movedAt = now;
+            }
+            else if (now - movedAt > 3000)
+            {
+                return false;
+            }
+        }
+
         return false;
     }
 
@@ -242,7 +358,7 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
         }
     }
 
-    private async Task GetReady(Vector3 target, bool walk, bool ride, CancellationToken token)
+    private async Task GetReady(Vector3 target, bool walk, bool ride, bool sprint, CancellationToken token)
     {
         await Runner.Until(() => !GameActions.Busy, 8000, token);
         if ((walk && GameActions.Mounted) || (!ride && GameActions.Flying))
@@ -252,7 +368,7 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
         var worthIt = distance / config.FootSpeed > (distance / config.MountSpeed) + SecondsToMount;
         if (!walk && ride && !GameActions.Mounted && worthIt && GameActions.Mount(config.Mount))
             await Runner.Until(() => GameActions.Mounted && !GameActions.Busy, 4000, token);
-        if (!GameActions.Mounted && distance > 15)
+        if (sprint && !GameActions.Mounted && distance > 15)
             GameActions.General(GameActions.IsleSprint);
     }
 

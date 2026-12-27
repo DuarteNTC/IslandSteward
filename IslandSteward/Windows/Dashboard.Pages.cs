@@ -76,8 +76,10 @@ public sealed partial class Dashboard
     {
         Ui.Title("Shopping list");
         this.DrawMissing(true);
-        if (host.Agenda is { } plan && plan.Needs.Any(n => n.Missing > 0))
-            Ui.Panel("needs", () => this.DrawNeeds(plan));
+        if (host.Agenda is { Supply.Count: > 0 } plan)
+            Ui.Panel("needs", () => this.DrawSupply(plan));
+        if (host.Agenda is { Crops.Count: > 0 } agenda)
+            Ui.Panel("cropcheck", () => this.DrawCropCheck(agenda));
         Ui.Panel("materials", () =>
         {
             Ui.Heading("Everything for your goals up to rank 20");
@@ -86,7 +88,56 @@ public sealed partial class Dashboard
         });
     }
 
-    private void DrawNeeds(AgendaPlan plan)
+    /// <summary>What grows, against what the crafts of this week and the next take.</summary>
+    private void DrawCropCheck(AgendaPlan plan)
+    {
+        Ui.Heading("Your cropland and the planned crafts");
+        Ui.Note(plan.Fixes.Count == 0 ? "No plant has to be replaced for the crafts in your agenda."
+            : "Some crafts only get their crops if you replace plants that nothing needs: " + string.Join(", ", plan.Fixes.GroupBy(f => (f.Old, f.New)).Select(g => $"{g.Count()} x {Planner.Short(g.Key.New.Crop)} instead of {Planner.Short(g.Key.Old.Crop)}")) + ".",
+            plan.Fixes.Count == 0 ? Ui.Muted : Ui.Warn);
+        using (var table = ImRaii.Table("cropcheck", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH))
+        {
+            if (table)
+            {
+                ImGui.TableSetupColumn("Crop", ImGuiTableColumnFlags.WidthStretch, 1);
+                ImGui.TableSetupColumn("Plots", ImGuiTableColumnFlags.WidthFixed, 44 * Ui.Scale);
+                ImGui.TableSetupColumn("In stock", ImGuiTableColumnFlags.WidthFixed, 62 * Ui.Scale);
+                ImGui.TableSetupColumn("Needed", ImGuiTableColumnFlags.WidthFixed, 58 * Ui.Scale);
+                ImGui.TableSetupColumn("Result", ImGuiTableColumnFlags.WidthStretch, 1);
+                ImGui.TableHeadersRow();
+                foreach (var crop in plan.Crops)
+                {
+                    ImGui.TableNextColumn();
+                    this.ItemIcon(host.Data.Item(crop.Crop.Crop).Id);
+                    ImGui.TextWrapped(Planner.Short(crop.Crop.Crop));
+                    ImGui.TableNextColumn();
+                    ImGui.Text($"{crop.Plots}");
+                    ImGui.TableNextColumn();
+                    ImGui.Text($"{crop.Free}");
+                    ImGui.TableNextColumn();
+                    ImGui.Text($"{crop.Needed}");
+                    ImGui.TableNextColumn();
+                    var state = plan.Supply.FirstOrDefault(l => l.Item == crop.Crop.Crop)?.State;
+                    var (text, color) = crop.Short > 0 ? state switch
+                        {
+                            SupplyState.Later => ("Sow more after the harvest", Ui.Text),
+                            SupplyState.DoNow => ("Sow more now", Ui.Accent),
+                            SupplyState.Replace => ("Fix crops", Ui.Warn),
+                            _ => ($"{crop.Short} too few", Ui.Warn),
+                        }
+                        : crop.Spare > 0 ? ($"{crop.Spare} {(crop.Spare == 1 ? "plot" : "plots")} to spare", Ui.Muted) : ("Enough", Ui.Good);
+                    using (ImRaii.PushColor(ImGuiCol.Text, color))
+                        ImGui.TextWrapped(text);
+                }
+            }
+        }
+
+        Ui.Tooltip("One plot gives 5. Stock that your next buildings need is not counted.");
+        this.JobButton(JobKind.FixCrops, plan.Fixes.Count > 0 ? Chores.FixCrops : "Check and fix crops", new Vector2(Ui.WidthOf("Check and fix crops", true), 38 * Ui.Scale), plan.Fixes.Count > 0, FontAwesomeIcon.Seedling);
+    }
+
+    /// <summary>For every missing item: where it comes from, whether that is in time, and which animals drop it.</summary>
+    private void DrawSupply(AgendaPlan plan)
     {
         Ui.Heading("Item by item");
         using var table = ImRaii.Table("needs", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
@@ -94,31 +145,47 @@ public sealed partial class Dashboard
             return;
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1);
         ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, 62 * Ui.Scale);
-        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+        ImGui.TableSetupColumn("How to get it", ImGuiTableColumnFlags.WidthStretch, 2.2f);
         ImGui.TableSetupColumn("Needed", ImGuiTableColumnFlags.WidthFixed, 80 * Ui.Scale);
         ImGui.TableHeadersRow();
-        foreach (var need in plan.Needs.Where(n => n.Missing > 0))
+        foreach (var line in plan.Supply)
         {
             ImGui.TableNextColumn();
-            this.ItemIcon(need.Id);
-            ImGui.TextWrapped(need.Item);
+            this.ItemIcon(line.Id);
+            ImGui.TextWrapped(line.Item);
             ImGui.TableNextColumn();
-            ImGui.TextColored(Ui.Accent, $"{need.Missing}");
+            ImGui.TextColored(Ui.Accent, $"{line.Lacking}");
             ImGui.TableNextColumn();
-            ImGui.TextWrapped(this.Source(need));
+            var (word, color) = line.State switch
+            {
+                SupplyState.OnTheWay => ("On the way", Ui.Good),
+                SupplyState.DoNow => ("Do this now", Ui.Accent),
+                SupplyState.Replace => ("Fix crops", Ui.Warn),
+                SupplyState.Later => ("Soon", Ui.Text),
+                SupplyState.TooLate => ("At risk", Ui.Warn),
+                _ => ("Not yet", Ui.Muted),
+            };
+            ImGui.TextColored(color, word);
+            ImGui.TextWrapped(line.Text);
+            if (line.Catch.Count > 0)
+                this.DrawCatch(line);
             ImGui.TableNextColumn();
-            ImGui.Text(need.By == DateTime.MaxValue ? "Building" : need.By.ToLocalTime().ToString("ddd d MMM", English));
+            ImGui.Text(line.Needed == DateTime.MaxValue ? "Building" : line.Needed.ToLocalTime().ToString("ddd d MMM", English));
         }
     }
 
-    private string Source(AgendaNeed need) => need.Source switch
+    private void DrawCatch(SupplyLine line)
     {
-        SourceKind.Animal => "Your animals",
-        SourceKind.Crop => "Cropland",
-        SourceKind.Granary => "Granary: " + host.Data.Expeditions.FirstOrDefault(e => e.Rare == need.Item)?.Name,
-        _ when !need.Reachable => "Gathering, not reachable yet",
-        _ => "Gathering: " + string.Join(", ", host.Data.Item(need.Item).Nodes),
-    };
+        Ui.Note(line.State == SupplyState.OnTheWay ? "To get more of it, catch:" : "Catch:");
+        foreach (var animal in line.Catch)
+        {
+            if (ImGui.SmallButton($"Map##{line.Id}-{animal.Row}"))
+                host.ShowOnMap(animal.MapX, animal.MapY, animal.Name);
+            Ui.Tooltip("Opens the map with a flag in the middle of the area where it lives.");
+            ImGui.SameLine();
+            ImGui.TextWrapped($"{animal.Name}: around {Chores.Place(animal)}, {animal.When}, with a {animal.Restraint}");
+        }
+    }
 
     private void DrawMaterials()
     {
@@ -293,7 +360,7 @@ public sealed partial class Dashboard
             foreach (var a in s.Animals)
             {
                 Line(host.Data.Animals.GetValueOrDefault(a.Type, "Unknown"), (a.Mood < Moods.Length ? Moods[a.Mood] : "Unknown mood") +
-                    (a.Food == 0 ? ", starving" : $", food for {a.Food} h") + (a.LeavingsReady ? ", leavings ready" : string.Empty) + Care(a.Cared, a.CareHalted, 0));
+                    (a.Food == 0 ? ", starving" : $", food for {a.Food} h") + (!a.Cared && FeedingRules.HoursToNextMeal(a.Food) > 0 ? ", has eaten" : string.Empty) + (a.LeavingsReady ? ", leavings ready" : string.Empty) + Care(a.Cared, a.CareHalted, 0));
             }
         });
         Ui.Panel("crops", () =>

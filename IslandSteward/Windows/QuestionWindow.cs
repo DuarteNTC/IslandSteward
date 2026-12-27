@@ -51,8 +51,10 @@ public sealed class QuestionWindow : Window
             var config = this.plugin.Configuration;
             if (question.Kind == SpendKind.Granaries)
                 config.AskBeforeGranaries = false;
-            else
+            else if (question.Kind == SpendKind.Seeds)
                 config.AskBeforeSeeds = false;
+            else
+                config.AskBeforePlants = false;
             config.Save();
         }
 

@@ -1,4 +1,5 @@
 using System;
+using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
@@ -42,6 +43,8 @@ public sealed class Plugin : IDalamudPlugin
 
     public Jobs Jobs { get; }
 
+    public Afterwards Afterwards { get; }
+
     public Recorder Recorder { get; }
 
     internal static Plugin Instance { get; private set; } = null!;
@@ -59,10 +62,12 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.AddWindow(this.configWindow);
         this.windowSystem.AddWindow(this.questionWindow);
 
+        AddonLifecycle.RegisterListener(AddonEvent.PostRefresh, WorkshopReader.Window, WorkshopReader.OnDrawn);
         this.Tracker = new IslandTracker();
         var navmesh = new Navmesh();
         this.Runner = new Runner(navmesh, this.Tracker.Measure);
         this.Jobs = new Jobs(this.Runner, new Mover(navmesh, this.Runner, this.Configuration, () => this.Tracker.WalkMapKey, () => this.Tracker.Snapshot is { CanFly: true }), this.Tracker, PlaceData.Load(), this.Configuration);
+        this.Afterwards = new Afterwards(this.Runner.Say);
         this.Recorder = new Recorder();
         this.Tracker.Arrived += this.OnArrived;
 
@@ -82,11 +87,13 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        this.Afterwards.Dispose();
         this.Runner.Dispose();
         this.Recorder.Dispose();
         this.Configuration.Save();
         this.Tracker.Arrived -= this.OnArrived;
         this.Tracker.Dispose();
+        AddonLifecycle.UnregisterListener(WorkshopReader.OnDrawn);
         PluginInterface.UiBuilder.OpenConfigUi -= this.ToggleConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= this.ToggleMainUi;
         PluginInterface.UiBuilder.Draw -= this.windowSystem.Draw;
@@ -106,7 +113,10 @@ public sealed class Plugin : IDalamudPlugin
         if (arguments.Trim().Equals("config", StringComparison.OrdinalIgnoreCase))
             this.ToggleConfigUi();
         else if (arguments.Trim().Equals("stop", StringComparison.OrdinalIgnoreCase))
+        {
             this.Runner.Stop();
+            this.Afterwards.Cancel();
+        }
         else
             this.ToggleMainUi();
     }

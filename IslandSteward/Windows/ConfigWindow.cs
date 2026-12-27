@@ -56,6 +56,13 @@ public sealed class ConfigWindow : Window
             this.configuration.Save();
         }
 
+        var ahead = this.configuration.ScheduleAhead;
+        if (ImGui.Checkbox("Fill the agenda before all materials are there", ref ahead))
+        {
+            this.configuration.ScheduleAhead = ahead;
+            this.configuration.Save();
+        }
+
         var days = this.configuration.GranaryDays;
         ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
         if (ImGui.SliderInt("Days to send the granaries for (50 cowries a day each)", ref days, 1, 7))
@@ -74,6 +81,21 @@ public sealed class ConfigWindow : Window
         if (ImGui.Checkbox("Ask before spending cowries on seeds", ref askSeeds))
         {
             this.configuration.AskBeforeSeeds = askSeeds;
+            this.configuration.Save();
+        }
+
+        var fix = this.configuration.FixCrops;
+        if (ImGui.Checkbox("Replace plants the crafts do not need when tending crops", ref fix))
+        {
+            this.configuration.FixCrops = fix;
+            this.configuration.Save();
+        }
+
+        Ui.Tooltip("Only when a craft in your agenda would lack its crops otherwise. The Fix crops button works either way.");
+        var askPlants = this.configuration.AskBeforePlants;
+        if (ImGui.Checkbox("Ask before replacing plants", ref askPlants))
+        {
+            this.configuration.AskBeforePlants = askPlants;
             this.configuration.Save();
         }
 

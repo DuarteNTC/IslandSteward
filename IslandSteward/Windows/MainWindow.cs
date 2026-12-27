@@ -11,7 +11,9 @@ using IslandSteward.Automation;
 using IslandSteward.Data;
 using IslandSteward.Game;
 using IslandSteward.Planning;
+using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Item = Lumina.Excel.Sheets.Item;
+using TerritoryType = Lumina.Excel.Sheets.TerritoryType;
 
 namespace IslandSteward.Windows;
 
@@ -93,6 +95,8 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
 
     public void SaveFarm() => this.plugin.Configuration.Save();
 
+    private const uint IslandTerritory = 1055;
+
     public ImTextureID? Logo => Plugin.TextureProvider.GetFromManifestResource(typeof(Plugin).Assembly, "logo.png").GetWrapOrEmpty().Handle;
 
     public bool CanWalk
@@ -118,14 +122,17 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
             JobKind.Everything => ("Do everything", (Func<System.Threading.CancellationToken, System.Threading.Tasks.Task>)jobs.Everything),
             JobKind.Animals => ("Taking care of the animals", jobs.TendAnimals),
             JobKind.Crops => ("Tending the crops", jobs.TendCrops),
+            JobKind.FixCrops => ("Fixing the crops", jobs.FixCrops),
             JobKind.Buildings => ("Finishing and upgrading buildings", jobs.Build),
             JobKind.Granaries => ("Sending the granaries", jobs.Granaries),
             JobKind.Gather => ("Gathering what is missing", jobs.GatherMissing),
             JobKind.FarmExp => ("Farming EXP", jobs.FarmExp),
             JobKind.FarmItems => ("Farming items", jobs.FarmItems),
+            JobKind.Quest => ("Doing an island quest", jobs.DoQuest),
             _ => ("Filling the workshop agenda", jobs.FillAgenda),
         };
-        this.plugin.Runner.Start(name, run);
+        this.plugin.Afterwards.Cancel();
+        this.plugin.Runner.Start(name, run, job == JobKind.FarmExp ? () => this.plugin.Afterwards.Begin(this.Farm.After) : null);
     }
 
     public void Stop() => this.plugin.Runner.Stop();
@@ -135,6 +142,13 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
     public void Recalculate() => this.plugin.Tracker.RequestPlan();
 
     public void OpenSettings() => this.plugin.ToggleConfigUi();
+
+    public void ShowOnMap(float x, float y, string name)
+    {
+        var map = Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRow(IslandTerritory).Map.RowId;
+        Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(IslandTerritory, map, x, y));
+        Plugin.Log.Information("Showed {Name} on the map at {X}, {Y}", name, x, y);
+    }
 
     public ImTextureID? ItemIcon(uint item)
     {

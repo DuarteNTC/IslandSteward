@@ -11,7 +11,7 @@ namespace IslandSteward.Windows;
 public static class Ui
 {
     public static readonly Vector4
-        Back = Rgb(0x17181a), Side = Rgb(0x1f2022), Card = Rgb(0x262729), Raised = Rgb(0x3a3b3e), Control = Rgb(0x45474b), ControlHover = Rgb(0x585b60),
+        Back = Rgb(0x17181a), Side = Rgb(0x1f2022), Card = Rgb(0x262729), DoneCard = Rgb(0x1f3527), Raised = Rgb(0x3a3b3e), Control = Rgb(0x45474b), ControlHover = Rgb(0x585b60),
         Text = Rgb(0xf3f3f1), Muted = Rgb(0xb9bab6), Accent = Rgb(0xffb02e), AccentHover = Rgb(0xffc45f), OnAccent = Rgb(0x241700),
         Good = Rgb(0x6fd08c), Warn = Rgb(0xffb86b), Red = Rgb(0xc93a3f), RedHover = Rgb(0xdd5257), White = Rgb(0xffffff),
         Orange = Rgb(0xc4632a), Green = Rgb(0x2e8b47), Violet = Rgb(0x7a63d1), Gold = Rgb(0xa97708), Blue = Rgb(0x2f78b7), Grey = Rgb(0x5b5e63);

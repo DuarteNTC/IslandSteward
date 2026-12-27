@@ -52,6 +52,7 @@ public static unsafe class IslandReader
         }
 
         var questsDone = Quests.All.Select(q => q.Id).Append(Quests.GrowingLight).Where(QuestManager.IsQuestComplete).ToHashSet();
+        var questsAccepted = Quests.All.Select(q => q.Id).Where(id => quests->IsQuestAccepted(id)).ToHashSet();
         return new IslandSnapshot
         {
             TakenAt = DateTime.Now,
@@ -73,7 +74,8 @@ public static unsafe class IslandReader
             Animals = ReadAnimals(manager->PastureHandler),
             KeyItems = keyItems,
             QuestsDone = questsDone,
-            QuestsAccepted = Quests.All.Select(q => q.Id).Where(id => quests->IsQuestAccepted(id)).ToHashSet(),
+            QuestsAccepted = questsAccepted,
+            QuestSteps = questsAccepted.ToDictionary(id => id, id => (int)QuestManager.GetQuestSequence(id)),
             LockedItems = lockedItems,
             Stock = stock,
             CanFly = Flying.IsOpen(state.CurrentRank, questsDone, GameActions.CanFly),

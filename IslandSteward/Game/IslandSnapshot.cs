@@ -71,9 +71,15 @@ public sealed record IslandSnapshot
     public List<GranaryRun> GranaryRuns { get; init; } = [];
     public List<CropState> Crops { get; init; } = [];
     public List<AnimalState> Animals { get; init; } = [];
+
+    /// <summary>For each plot of <see cref="Crops"/> when it was sown, as far as the plugin saw it.</summary>
+    public List<SownPlot> Sown { get; init; } = [];
     public HashSet<int> KeyItems { get; init; } = [];
     public HashSet<uint> QuestsDone { get; init; } = [];
     public HashSet<uint> QuestsAccepted { get; init; } = [];
+
+    /// <summary>The game's step number for each quest in the journal.</summary>
+    public Dictionary<uint, int> QuestSteps { get; init; } = [];
 
     /// <summary>Pouch rows of materials that have never been obtained.</summary>
     public HashSet<int> LockedItems { get; init; } = [];

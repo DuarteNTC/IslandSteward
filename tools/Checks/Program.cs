@@ -26,8 +26,11 @@ if (args.Length > 1 && args[0] == "compare")
 
 var planner = new Planner(data);
 
+// The two halves do not depend on each other, so "solver" and "rules" can run at the same time. Without an argument both run.
+var only = args.Length > 0 && (args[0] is "solver" or "rules") ? args[0] : null;
+
 // Pass a saved island-*.json from the plugin's config folder to print the plan for a real island.
-if (args.Length > 0)
+if (args.Length > 0 && only == null)
 {
     var saved = JsonSerializer.Deserialize<IslandSnapshot>(File.ReadAllText(args[0]))!;
     var savedPlan = planner.Build(saved);
@@ -40,7 +43,10 @@ if (args.Length > 0)
     return 0;
 }
 
-WorkshopChecks.Run((name, actual, expected) => Check(name, actual, expected), workshopData);
+if (only != "rules")
+    WorkshopChecks.Run((name, actual, expected) => Check(name, actual, expected), workshopData);
+if (only == "solver")
+    return Finish();
 
 // The agenda planner, on an island like the user's: scarce leavings, a scheduled day, and materials promised to a building.
 {
@@ -68,6 +74,33 @@ WorkshopChecks.Run((name, actual, expected) => Check(name, actual, expected), wo
     Check("building materials are not free", free["Island Clay"] < 200, true);
     var today = agenda.Days[0].Workshops.SelectMany(w => w).SelectMany(x => workshopData.Crafts[x.Craft - 1].Materials).GroupBy(m => m.Key).ToDictionary(g => g.Key, g => g.Sum(m => m.Value));
     Check("today only uses what is there", today.All(m => m.Value <= free[m.Key]), true);
+    // Rest days: moved only if that earns clearly more, never onto a day with crafts, and not at all if the player says so.
+    var restWeek = island.Week with { RestDays = [0, 1, 12, 13], Agenda = [new(season, 5, [own, [], [], []]), new(season + 1, 2, [own, [], [], []])] };
+    var moved = agendaPlanner.Build(island with { Week = restWeek }, goals, now, 5)!;
+    Check("a day with crafts never becomes a rest day", moved.NextRestDays.Contains(2), false);
+    Check("next week always has two rest days", moved.NextRestDays.Distinct().Count(), 2);
+    var unmoved = new AgendaPlanner(data, workshopData) { MayChooseRestDays = false }.Build(island with { Week = restWeek }, goals, now, 5)!;
+    Check("the player's rest days stay if they want that", string.Join(",", unmoved.NextRestDays), "5,6");
+    Check("and moving them is only done to earn more", moved.NextWeek >= unmoved.NextWeek, true);
+
+    // Filling the agenda ahead: everything the plan lacked must still be on the shopping list afterwards, with its day.
+    var filled = island with
+    {
+        Week = island.Week with
+        {
+            RestDays = [0, 1, .. agenda.NextRestDays.Select(d => d + 7)],
+            Agenda = [.. agenda.Days.Where(d => !d.Rest).Select(d => new AgendaDay(d.Season, d.Day, [.. d.Workshops.Select(w => w.ToList())]))],
+        },
+    };
+    string Lacks(AgendaPlan p) => string.Join(", ", p.Needs.Where(n => n.Missing > 0).OrderBy(n => n.Item).Select(n => $"{n.Missing} {n.Item} {n.By:MMdd}"));
+    var after = agendaPlanner.Update(agenda, filled, goals, now);
+    Check("a filled agenda keeps its shopping list", Lacks(after), Lacks(agendaPlanner.Update(agenda, island, goals, now)));
+    Check("and the list is not empty", after.Supply.Count > 0, true);
+    Check("every missing item has a line that says how to get it", after.Needs.Where(n => n.Missing > 0).Select(n => n.Item).Order().SequenceEqual(after.Supply.Select(l => l.Item).Order()), true);
+    Check("every animal item names animals", after.Supply.Where(l => l.Source == SourceKind.Animal).All(l => l.Catch.Count > 0), true);
+    Console.WriteLine("    " + string.Join("\n    ", Chores.ToDo(after)));
+    var again = agendaPlanner.Build(filled, goals, now, 5)!;
+    Check("planning again changes nothing on filled days", again.Days.Where(d => !d.Rest).All(d => agenda.Days.Single(x => x.Season == d.Season && x.Day == d.Day).Workshops.Zip(d.Workshops).All(w => w.First.SequenceEqual(w.Second))), true);
     Check("granaries first bring what buildings lack", string.Join(", ", agenda.Granaries.Select(g => data.Expeditions.Single(x => x.Id == g.Expedition).Rare).Order()), "Island Spruce Log, Raw Island Garnet");
 }
 
@@ -148,10 +181,128 @@ Check("granaries that were read and are idle are", planner.Build(rank13 with { G
 
 Check("feed a starving animal", FeedingRules.ShouldFeed(0, 0, false), true);
 Check("not again within six hours", FeedingRules.ShouldFeed(35, 1, false), false);
-Check("again after six hours, to lift the mood", FeedingRules.ShouldFeed(30, 1, false), true);
+Check("six drops can still be under six hours", FeedingRules.ShouldFeed(30, 1, false), false);
+Check("again after six hours, to lift the mood", FeedingRules.ShouldFeed(29, 1, false), true);
+Check("animals that ate are reported", FeedingRules.AlreadyFed([30, 30, 30, 28]), "3 animals have already eaten. They can eat again within 1 hour.");
+Check("one that just ate", FeedingRules.AlreadyFed([36, 0]), "1 animal has already eaten. It can eat again within 7 hours.");
+Check("a hungry animal that cannot be selected is a problem", FeedingRules.MayHaveEaten(20), false);
+Check("nobody ate lately", FeedingRules.AlreadyFed([29, 0]), null);
 Check("a content animal can wait", FeedingRules.ShouldFeed(20, 2, false), false);
 Check("but not until it starves", FeedingRules.ShouldFeed(12, 2, false), true);
 Check("not in paid care", FeedingRules.ShouldFeed(0, 0, true), false);
+
+// The agenda window, with the times of the recording of 2026-12-27 02:13: the server answers late and one by one.
+{
+    var watch = new AgendaWatch();
+    watch.Ask(8, 4, 7300); // Another week: the game asks twice.
+    watch.Drawn(7540);
+    Check("the first of two answers is not enough", watch.HasArrived(8, 8, 7550), false);
+    watch.Drawn(7840);
+    Check("the second is", watch.HasArrived(8, 8, 7850), true);
+    watch.Ask(9, 8, 7860);
+    Check("the number of the day alone proves nothing", watch.HasArrived(9, 8, 7900), false);
+    watch.Drawn(8200);
+    Check("one answer is enough within a week", watch.HasArrived(9, 9, 8210), true);
+    Check("it stays there", watch.HasArrived(9, 9, 8400), true);
+    Check("a day the player clicked is not read at once", watch.HasArrived(10, 10, 8450), false);
+    watch.Drawn(8560);
+    Check("nor right after an answer, which can be an older one", watch.HasArrived(10, 10, 8600), false);
+    Check("but when no answer came for a while", watch.HasArrived(10, 10, 9600), true);
+    Check("never while the window shows another day", watch.HasArrived(10, 9, 99999), false);
+}
+
+// What to plant, catch and send for, on the user's island of 2026-12-27: everything is planted except the Popoto for a craft on day 2.
+{
+    var now = new DateTime(2026, 12, 27, 5, 30, 0, DateTimeKind.Utc);
+    var season = WorkshopData.SeasonNumber(now);
+    var ripe = now.AddHours(-10); // sown ten hours ago
+    int[] types = [9, 9, 9, 9, 9, 9, 7, 7, 5, 5, 5, 3, 3, 3, 3, 11, 11, 11, 7, 7];
+    AgendaDay Day(int day, params AgendaSlot[] slots) => new(season + 1, day, [[.. slots], [], []]);
+    var island = rank13 with
+    {
+        VisionRow = 27, KeyItems = Enumerable.Range(1, 12).ToHashSet(), Workshops = Built(3, 2, 1, 0), Granaries = Built(3, 2),
+        Crops = [.. types.Select(t => new CropState(t, 1, 3, 0, false, false))], Sown = [.. types.Select(t => new SownPlot(t, 1, ripe))],
+        Animals = [new(9, 30, 1, false, false, false), new(9, 30, 1, false, false, false), new(1, 30, 1, false, false, false)],
+        GranaryRuns = [new(2, 7, 0), new(1, 7, 0)], GranariesKnown = true,
+        Stock = data.Items.ToDictionary(i => i.Id, i => i.Nodes.Count > 0 ? 400 : i.Name == "Island Pumpkin" ? 25 : 0),
+        Week = new WorkshopWeek
+        {
+            Season = season, RestDays = [5, 6, 7, 11],
+            Agenda = [Day(1, new AgendaSlot(10, 0), new(26, 4), new(59, 8)), Day(2, new AgendaSlot(5, 0), new(50, 4)), Day(5, new AgendaSlot(2, 0), new(21, 4))],
+        },
+    };
+    var supplier = new AgendaPlanner(data, workshopData) { MayChooseRestDays = false };
+    var goals = planner.Build(island);
+    var supplied = supplier.Build(island, goals, now, 2)!;
+    SupplyLine? Line(AgendaPlan p, string item) => p.Supply.FirstOrDefault(l => l.Item == item);
+    Check("growing crops are not planted again", Line(supplied, "Island Parsnip")!.State, SupplyState.OnTheWay);
+    Check("a crop that nobody planted is too late, with a way out", Line(supplied, "Island Popoto") is { State: SupplyState.Replace } popoto && popoto.Text.Contains("removes 1 plot of"), true);
+    IslandSnapshot Apply(IslandSnapshot s, List<CropFix> fixes) => s with
+    {
+        Crops = [.. s.Crops.Select((x, i) => fixes.FirstOrDefault(f => f.Plot == i) is { } f ? x with { Type = f.New.Row, Growth = 1 } : x)],
+        Sown = [.. s.Sown.Select((x, i) => fixes.FirstOrDefault(f => f.Plot == i) is { } f ? new SownPlot(f.New.Row, 1, now) : x)],
+    };
+    Check("one plant is replaced", supplied.Fixes.Count, 1);
+    Check("by Popoto, in a plot where something else grows", supplied.Fixes[0].New.Crop == "Island Popoto" && supplied.Fixes[0].Old.Row == types[supplied.Fixes[0].Plot], true);
+    var mended = supplier.Update(supplied, Apply(island, supplied.Fixes), goals, now);
+    Check("then nothing else has to be", mended.Fixes.Count, 0);
+    Check("and Popoto is no longer short", mended.Crops.First(x => x.Crop.Crop == "Island Popoto").Short < supplied.Crops.First(x => x.Crop.Crop == "Island Popoto").Short, true);
+    Check("an hour before the last moment it is too late", supplier.Update(supplied, island, goals, supplied.Fixes[0].SowBy.AddMinutes(-30)).Fixes.Count, 0);
+    Check("nothing is dug up for crafts that are only planned", supplier.Update(supplied, island with { Week = island.Week with { Agenda = [] } }, goals, now).Fixes.Count, 0);
+    Check("nothing is dug up without a seed or a way to get one", supplier.Update(supplied, island with { Rank = 1, Stock = island.Stock.Where(x => data.Item("Island Popoto Set").Id != x.Key).ToDictionary() }, goals, now).Fixes.Count, 0);
+    Check("the crops card offers it", Chores.Today(island, goals, supplied, 7).First(x => x.Kind == ChoreKind.Crops).Action, Chores.FixCrops);
+
+    // Any cropland: digging up must help the new crop, and must never take anything from another craft.
+    var random = new Random(5);
+    var (cases, dug, wrong) = (0, 0, new List<string>());
+    var cropCrafts = workshopData.Crafts.Where(x => x.Materials.Keys.Any(m => workshopData.Crops.Any(y => y.Crop == m))).ToList();
+    for (var n = 0; n < 1500; n++)
+    {
+        var plants = Enumerable.Range(0, 20).Select(_ => random.Next(30) == 0 ? 0 : workshopData.Crops[random.Next(workshopData.Crops.Count)].Row).ToList();
+        var used = workshopData.Crops.OrderBy(_ => random.Next()).Take(random.Next(2, 9)).Select(x => x.Crop).ToHashSet();
+        var makes = cropCrafts.Where(x => x.Materials.Keys.All(m => used.Contains(m) || workshopData.Crops.All(y => y.Crop != m))).ToList();
+        if (makes.Count == 0)
+            continue;
+        var agenda = Enumerable.Range(1, 5).Select(d => new AgendaDay(season + 1, d, [.. Enumerable.Range(0, 3).Select(_ => Enumerable.Range(0, 3).Select(i => new AgendaSlot(makes[random.Next(makes.Count)].Row, i * 8)).ToList())])).ToList();
+        var some = island with
+        {
+            Rank = 20, Cropland = new(5, 0, false),
+            Crops = [.. plants.Select(t => new CropState(t, 1, 3, 0, t != 0 && random.Next(10) == 0, false))],
+            Sown = [.. plants.Select(t => new SownPlot(t, 1, now.AddHours(-random.Next(12))))],
+            Week = island.Week with { Agenda = agenda },
+            Stock = island.Stock.ToDictionary(x => x.Key, x => workshopData.Crops.Any(y => data.Item(y.Crop).Id == x.Key) ? random.Next(4) : x.Value),
+        };
+        var before = supplier.Update(supplied with { Days = [.. agenda.Select(a => new PlannedDay(a.Season, a.Day, false, true, [.. a.Workshops.Select(w => w.ToArray())], 1))] }, some, goals, now);
+        var late = before.Crops.ToDictionary(x => x.Crop.Row, x => x.Short);
+        var fixedPlan = supplier.Update(before, Apply(some, before.Fixes), goals, now);
+        cases++;
+        dug += before.Fixes.Count;
+        if (before.Fixes.Select(f => f.Plot).Distinct().Count() != before.Fixes.Count || before.Fixes.Any(f => some.Crops[f.Plot].Cared || some.Crops[f.Plot].Type != f.Old.Row || f.SowBy < now))
+            wrong.Add($"{n}: bad plot");
+        foreach (var x in fixedPlan.Crops.Where(x => x.Short > late.GetValueOrDefault(x.Crop.Row)))
+            wrong.Add($"{n}: {x.Crop.Crop} got worse");
+        foreach (var f in before.Fixes.Where(f => late.GetValueOrDefault(f.New.Row) == 0))
+            wrong.Add($"{n}: {f.New.Crop} did not need it");
+    }
+
+    Check("replacing plants never harms another craft: " + string.Join(", ", wrong.Take(5)), wrong.Count, 0);
+    Check("and the test did replace some", dug > 300, true);
+    Console.WriteLine($"  {dug} plants replaced on {cases} random croplands");
+    Check("granaries keep going where the agenda needs them", string.Join(",", supplied.Granaries.Select(g => g.Expedition)), "2,1");
+    var early = supplier.Update(supplied, island with { Crops = [new(0, 0, 3, 0, false, false), .. island.Crops.Skip(1)], Sown = [new(0, 0, now), .. island.Sown.Skip(1)] }, goals, now);
+    Check("with an empty plot it is planted now", Line(early, "Island Popoto")!.State, SupplyState.DoNow);
+    Check("and first of all", early.Plant[0].Crop.Crop, "Island Popoto");
+    var noCoblyn = supplier.Update(supplied, island with { Animals = [new(1, 30, 1, false, false, false)] }, goals, now);
+    var fang = Line(noCoblyn, "Sanctuary Fang")!;
+    Check("without Coblyns it says to catch one", (fang.State, fang.Catch[0].Name), (SupplyState.DoNow, "Coblyn"));
+    var away = supplier.Update(supplied, island with { GranaryRuns = [new(2, 7, 0), new(0, 7, 0)] }, goals, now);
+    Check("a granary that is elsewhere must be sent", Line(away, "Raw Island Garnet")!.State, SupplyState.DoNow);
+    Console.WriteLine("  " + string.Join("\n  ", Chores.ToDo(supplied).Concat(Chores.ToDo(noCoblyn).Where(l => l.StartsWith("To catch")))));
+
+    var carried = CropClock.Carry([new(9, 1, ripe), new(9, 3, ripe), new(9, 1, ripe)], [new(9, 2, 3, 0, false, false), new(9, 1, 3, 0, false, false), new(0, 0, 0, 0, false, false)], now);
+    Check("a plot keeps its time while it grows, and starts again when replanted", string.Join(",", carried.Select(p => p.At == ripe)), "True,False,False");
+    Check("an unloaded cropland forgets nothing", CropClock.Carry(carried, [], now).Count, 3);
+}
 
 // The walk map.
 System.Numerics.Vector3 At(float x, float y, float z) => new(x, y, z);
@@ -159,9 +310,25 @@ Check("a path that ends at the goal is whole", WalkMap.IsWhole([At(0, 0, 0), At(
 Check("the way to the nearest reachable place is not", WalkMap.IsWhole([At(-268, 55, 136), At(-393, 7, 191), At(-361, 48, 152)]), false);
 Check("a flight starts above the ground", string.Join('|', WalkMap.AfterTakeOff([At(0, 0, 0), At(1, 3, 0), At(50, 20, 0), At(90, 0, 0), At(90, 0, 0)], At(0, 0, 0)).Select(p => p.X)), "50|90|90");
 Check("a very short flight keeps its goal", WalkMap.AfterTakeOff([At(0, 0, 0), At(3, 0, 0), At(3, 0, 0)], At(0, 0, 0)).Count, 1);
+Check("the rest of a way from its middle", string.Join('|', WalkMap.Rest([At(0, 0, 0), At(10, 0, 0), At(10, 0, 10), At(0, 0, 10)], At(9, 0, 5)).Select(p => $"{p.X},{p.Z}")), "10,10|0,10");
+Check("the rest of a way from before its start", WalkMap.Rest([At(0, 0, 0), At(10, 0, 0)], At(-3, 0, 0)).Count, 2);
+Check("the rest of a way with one point", WalkMap.Rest([At(4, 0, 0)], At(9, 0, 0)).Count, 1);
 Check("no path is not whole", WalkMap.IsWhole([]), false);
 Check("a new pasture level needs a new walk map", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level - 1, 0, false) }, 1), false);
-Check("a started upgrade does not", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = rank13.Pasture with { Constructing = true, HoursLeft = 4 } }, 1), true);
+// The game raises the level as soon as an upgrade starts.
+Check("a started upgrade does not", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level + 1, 4, true) }, 1), true);
+Check("a finished upgrade does", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level + 1, 0, false) }, 1), false);
+{
+    IslandSnapshot With(BuildingState workshop, LandmarkState landmark) => rank13 with { Workshops = [workshop], Landmarks = [landmark] };
+    var before = WalkMap.KeyOf(With(new(2, 0, false), new(0, 0, false)), 1);
+    Check("starting a workshop and a landmark keeps the walk map", WalkMap.KeyOf(With(new(3, 12, true), new(4, 12, true)), 1) == before, true);
+    Check("waiting for the sign keeps it too", WalkMap.KeyOf(With(new(3, 0, true), new(4, 0, true)), 1) == before, true);
+    Check("finishing them does not", WalkMap.KeyOf(With(new(3, 0, false), new(4, 0, false)), 1) == before, false);
+}
+
+// The exporter behind the counter, from the real map.
+System.Numerics.Vector3[] counter = [At(-268, 40, 226), At(-266.4f, 41.3f, 209.4f), At(-266.3f, 41.3f, 207.9f)];
+Check("someone behind a counter counts as reached only from within reach", (WalkMap.IsWhole(counter), WalkMap.IsWhole(counter, 3.5f)), (false, true));
 
 // Flying: the game's own flag decides, the quest only explains why not.
 Check("flying needs the quest", Flying.Describe(rank13 with { CanFly = false, QuestsDone = [70179, 70286] }).Contains("The Land, Wind, and Sea"), true);
@@ -174,9 +341,23 @@ Check("isleblooms only by flying", (Blooms(false), Blooms(true)), (false, true))
 
 // Farming.
 var places = PlaceData.Load();
+{
+    var shop = FarmRoute.Load().Single(r => r.Name == FarmRoute.Shop);
+    var exporter = places.Npcs.Single(n => n.Id == 1043464);
+    Check("the way to the shop starts where Isle Return arrives", System.Numerics.Vector3.Distance(shop.StartWay[0], new(-268, 40, 226)) < 0.1f, true);
+    Check("and ends within reach of the exporter", System.Numerics.Vector3.Distance(shop.StartWay[^1], new(exporter.X, exporter.Y, exporter.Z)) < 2, true);
+    Check("on foot, without stops", (shop.Fly, shop.Stops.Count), (false, 0));
+}
+
 foreach (var loop in new[] { Farming.Ground, Farming.Air })
 {
     Check($"{loop.Name}: 11 different spots that exist", loop.Spots.Distinct().Count(id => places.Nodes.Any(n => n.Id == id)), 11);
+    var way = FarmRoute.Load().First(r => r.Name == loop.Name);
+    Check($"{loop.Name}: the route has the same spots in the same order", way.Stops.Where(s => s.Node != 0).Select(s => s.Node).SequenceEqual(loop.Spots), true);
+    Check($"{loop.Name}: it flies only if the loop needs it", way.Fly, loop.NeedsFlying);
+    Check($"{loop.Name}: every stop is next to its spot", way.Stops.Where(s => s.Node != 0).All(s => places.Nodes.First(n => n.Id == s.Node) is var n && System.Numerics.Vector3.Distance(s.Way[^1], new(n.X, n.Y, n.Z)) < 2.5f), true);
+    Check($"{loop.Name}: the way there ends at the first stop", System.Numerics.Vector3.Distance(way.StartWay[^1], way.Stops[0].Way[0]) < 2, true);
+    Check($"{loop.Name}: the round closes", System.Numerics.Vector3.Distance(way.Stops[^1].Way[^1], way.Stops[0].Way[0]) < 8, true);
     Check($"{loop.Name}: gives its main item", loop.Spots.Any(id => places.NodeTypes.First(t => t.Name == places.Nodes.First(n => n.Id == id).Type).Items.Contains(loop.Main)), true);
 }
 
@@ -187,6 +368,27 @@ Check("ground loop needs rank 5", Farming.Lacks(Farming.Ground, rank13 with { Ra
 Check("quartz loop needs flying", Farming.Lacks(Farming.Air, rank13 with { CanFly = false, QuestsDone = [], KeyItems = tools13 }, data)!.StartsWith("Needs flying"), true);
 Check("quartz loop is open with flying", Farming.Lacks(Farming.Air, rank13 with { CanFly = true, KeyItems = tools13 }, data), null);
 Check("EXP counts on over a new rank", Farming.TotalExp(rank13 with { Rank = 14, Exp = 10 }, data) - Farming.TotalExp(rank13 with { Rank = 13, Exp = data.RankExp[12] - 5 }, data), 15);
+Check("times", string.Join(' ', new[] { "01:30", "1:30", "0130", "2", "23:59", " 00:01 " }.Select(Farming.ParseTime)), "90 90 90 120 1439 1");
+Check("what is no time", new[] { "", "0", "00:00", "24:00", "1:60", "a:10", "1:2:3", "-1:00", ":30", "123456" }.All(t => Farming.ParseTime(t) == null), true);
+Check("a time is shown as it is typed", Farming.TimeText(90) + Farming.TimeText(1439), "01:3023:59");
+Check("only an hour or a set time limits farming", string.Join(' ', Enum.GetValues<FarmEnd>().Select(e => Farming.Limit(new() { End = e, Minutes = 90 })?.TotalMinutes.ToString() ?? "-")), "- 60 - 90");
+Check("time left", Farming.TimeLeft(TimeSpan.FromSeconds(5410)) + ", " + Farming.TimeLeft(TimeSpan.FromSeconds(30)), "1 h 31 min left, 1 min left");
+Check("saved choices keep their meaning", string.Join(' ', Enum.GetValues<FarmEnd>().Cast<int>().Zip(Enum.GetNames<FarmEnd>())), "(0, NextRank) (1, Hour) (2, Stop) (3, Time)");
+Check("nothing happens after farming unless it was chosen", new FarmSettings().After, FarmAfter.Nothing);
+Check("programs are not closed by force", PowerOff.Command.Contains("/f") || !PowerOff.Command.EndsWith("/t 0"), false);
+{
+    // The same way the PC is turned off, with a harmless command.
+    var proof = Path.Combine(Path.GetTempPath(), $"steward {Guid.NewGuid():N}.txt");
+    using var game = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 3 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+    using var waiting = PowerOff.RunAfter(game.Id, 30, $"Set-Content -LiteralPath '{proof}' done");
+    System.Threading.Thread.Sleep(1000);
+    var early = File.Exists(proof);
+    for (var i = 0; i < 50 && !File.Exists(proof); i++)
+        System.Threading.Thread.Sleep(100);
+    Check("a command runs once a program has closed", (early, File.Exists(proof)), (false, true));
+    File.Delete(proof);
+}
+
 Check("selling keeps what is kept", Farming.ToSell(999, 200, 50), 799);
 Check("selling keeps what is needed", Farming.ToSell(999, 200, 300), 699);
 Check("selling never goes below", Farming.ToSell(100, 200, 0), 0);
@@ -241,6 +443,26 @@ var building = planner.Build(rank13 with { Granaries = [new(4, 5, true), new(4, 
 Check("granary 1 is building", Of(building, "Granary 1: level IV"), GoalStatus.InProgress);
 Check("granary 2 must be confirmed", Of(building, "Granary 2: level IV"), GoalStatus.Confirm);
 
+// Quests.
+{
+    QuestCard Quest(IslandSnapshot s, uint id) => Quests.Cards(s).Single(c => c.Quest.Id == id);
+    var afterYarn = rank13 with { QuestsDone = [70179, 70181, 70265, Quests.GrowingLight], QuestsAccepted = [], VisionRow = 31, Workshops = Built(3, 3, 3, 0), Granaries = Built(3, 2), Landmarks = Marks(2, 1, 2, 3, 0) };
+    Check("the user's island: three quests done, none open", (Quests.Cards(afterYarn).Count(c => c.Status == QuestStatus.Done), Quests.Open(afterYarn) == null), (3, true));
+    Check("what An Ideal Marriage still needs", string.Join("; ", Quest(afterYarn, 70299).Requirements.Where(r => !r.Met).Select(r => r.Text)),
+        "Island rank 15, you are at 13; Workshops finished: 3 of 4; Landmarks finished: 4 of 5; Vision \"The Land of Luxury\"");
+    var marriage = afterYarn with { Rank = 15, VisionRow = 37 };
+    Check("it opens with rank and vision", (Quest(marriage, 70299).Status, Quests.Open(marriage)!.Quest.Id), (QuestStatus.Ready, 70299u));
+    Check("a finished vision does not list its buildings", Quest(marriage, 70299).Requirements.Count, 3);
+    var started = marriage with { QuestsAccepted = [70299], QuestSteps = new() { [70299] = 3 } };
+    Check("a quest in the journal tells its step", (Quest(started, 70299).Status, Quest(started, 70299).Now), (QuestStatus.InJournal, "Show the cozy cabin to Emmanellain and Sicard"));
+    var late = afterYarn with { Rank = 19, VisionRow = 44, QuestsDone = [70179, 70181, 70265, 70299, 70329] };
+    Check("the last quest waits for the main story", Quest(late, 70330).Requirements.Single(r => !r.Met).Text, "Main story quest \"Growing Light\"");
+    Check("and opens with it", Quests.Open(late with { QuestsDone = [.. late.QuestsDone, Quests.GrowingLight] })?.Quest.Id, 70330u);
+    Check("a new island has nothing to start", Quests.Open(afterYarn with { QuestsDone = [], Rank = 1 }), null);
+    foreach (var quest in Quests.All.Skip(1))
+        Check($"{quest.Name}: steps count up to the last one", quest.Steps.Select(s => s.Sequence).SequenceEqual([.. Enumerable.Range(1, quest.Steps.Length - 1), 255]), true);
+}
+
 // Finished island.
 var end = planner.Build(rank13 with
 {
@@ -284,8 +506,13 @@ Check("report survives saving", System.Text.Json.JsonSerializer.Deserialize<JobR
 
 Console.WriteLine();
 Print(plan, all: false);
-Console.WriteLine(failures == 0 ? "\nAll checks passed" : $"\n{failures} checks FAILED");
-return failures == 0 ? 0 : 1;
+return Finish();
+
+int Finish()
+{
+    Console.WriteLine(failures == 0 ? "\nAll checks passed" : $"\n{failures} checks FAILED");
+    return failures == 0 ? 0 : 1;
+}
 
 static void Print(Plan plan, bool all)
 {
@@ -307,6 +534,7 @@ void PrintAgenda(AgendaPlan a)
         Console.WriteLine($"  S{d.Season} day {d.Day + 1} {(d.Rest ? "rest" : d.Value.ToString("N0"))}: " + string.Join(" | ", d.Workshops.Select(w => string.Join(", ", w.Select(x => $"{x.Hour}h {workshopData.Crafts[x.Craft - 1].Name}")))));
     foreach (var n in a.Needs.Where(n => n.Missing > 0))
         Console.WriteLine($"  missing {n.Missing} {n.Item} ({n.Have}/{n.Need}, {n.Source}, by {(n.By == DateTime.MaxValue ? "goal" : n.By.ToString("ddd dd HH:mm"))}{(n.Reachable ? "" : ", not reachable")})");
+    Console.WriteLine("  TO DO\n    " + string.Join("\n    ", Chores.ToDo(a)));
     Console.WriteLine("  plant " + string.Join(", ", a.Plant.Select(p => $"{p.Plots} {p.Crop.Crop}{(p.ForAgenda ? "" : " (EXP)")}")));
     Console.WriteLine("  granaries " + string.Join(", ", a.Granaries.Select(g => $"{g.Granary + 1}: {data.Expeditions.First(e => e.Id == g.Expedition).Name} ({g.Reason})")));
     a.Notes.ForEach(n => Console.WriteLine("  note: " + n));

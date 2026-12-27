@@ -22,7 +22,7 @@ namespace IslandSteward.Automation;
 /// </summary>
 public sealed unsafe class Recorder : IDisposable
 {
-    private static readonly string[] OtherWindows = ["ContextIconMenu", "SelectString", "SelectIconString", "SelectYesno", "InputNumeric", "Shop", "ShopExchangeCurrency", "ShopExchangeCurrencyDialog", "ShopExchangeItem", "ShopExchangeItemDialog", "InclusionShop"];
+    private static readonly string[] OtherWindows = ["Talk", "ContextIconMenu", "SelectString", "SelectIconString", "SelectYesno", "InputNumeric", "Shop", "ShopExchangeCurrency", "ShopExchangeCurrencyDialog", "ShopExchangeItem", "ShopExchangeItemDialog", "InclusionShop"];
     private static readonly TimeSpan MaxLength = TimeSpan.FromMinutes(30);
 
     // Only exist while recording. Bool is passed as one byte by the game, so the delegates use byte.

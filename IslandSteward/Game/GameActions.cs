@@ -8,8 +8,10 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.MJI;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
 using NativeObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
@@ -25,6 +27,12 @@ public static unsafe class GameActions
 
     public static bool Busy => Plugin.Condition.Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51, ConditionFlag.Casting, ConditionFlag.OccupiedInQuestEvent,
         ConditionFlag.OccupiedInEvent, ConditionFlag.Occupied, ConditionFlag.Occupied33, ConditionFlag.Mounting71, ConditionFlag.OccupiedInCutSceneEvent);
+
+    /// <summary>A scene plays, or the game loads the place of one.</summary>
+    public static bool InScene => Plugin.Condition.Any(ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene, ConditionFlag.WatchingCutscene78,
+        ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51);
+
+    private static bool Talking => Plugin.Condition.Any(ConditionFlag.OccupiedInQuestEvent, ConditionFlag.OccupiedInEvent, ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene);
 
     /// <summary>Everything the character is doing, to notice that something started.</summary>
     public static ConditionFlag[] Conditions() => [.. Enum.GetValues<ConditionFlag>().Distinct().Where(f => Plugin.Condition[f])];
@@ -92,6 +100,113 @@ public static unsafe class GameActions
         return true;
     }
 
+    /// <summary>True if the game asks whether the plant of a plot shall be removed.</summary>
+    public static bool AsksToRemovePlant => WindowText("SelectYesno", 8) == GameText(15364);
+
+    /// <summary>True if the game asks whether to log out, or to log out and close.</summary>
+    public static bool AsksToLeave(bool closeGame) => WindowText("SelectYesno", 0) == GameText(closeGame ? 116u : 115u);
+
+    /// <summary>The same as "Log Out" or "Exit Game" in the game's system menu. The game asks before it does it.</summary>
+    public static void AskToLeave(bool closeGame) => UIModule.Instance()->ExecuteMainCommand(closeGame ? 24u : 23u);
+
+    private static string GameText(uint row) => Plugin.DataManager.GetExcelSheet<Addon>().GetRow(row).Text.ExtractText();
+
+    /// <summary>Clicks on the text box in which a mammet speaks, as the player would to read on. Returns what it said, or null if there is none.</summary>
+    public static string? ReadOn()
+    {
+        if (!IsWindowReady("Talk"))
+            return null;
+        var text = WindowText("Talk", 0);
+        var addon = (AtkUnitBase*)Plugin.GameGui.GetAddonByName("Talk").Address;
+        var click = new AtkEvent
+        {
+            Listener = &addon->AtkEventListener, Target = &AtkStage.Instance()->AtkEventTarget,
+            State = new AtkEventState { StateFlags = (AtkEventStateFlags)132 },
+        };
+        var data = default(AtkEventData);
+        addon->ReceiveEvent(AtkEventType.MouseDown, 0, &click, &data);
+        addon->ReceiveEvent(AtkEventType.MouseClick, 0, &click, &data);
+        addon->ReceiveEvent(AtkEventType.MouseUp, 0, &click, &data);
+        return text;
+    }
+
+    /// <summary>The game's step number of a quest in the journal, 0 without it.</summary>
+    public static int QuestStep(uint quest) => QuestManager.GetQuestSequence(quest);
+
+    public static bool HasQuest(uint quest) => QuestManager.Instance()->IsQuestAccepted(quest);
+
+    public static bool IsQuestDone(uint quest) => QuestManager.IsQuestComplete(quest);
+
+    /// <summary>
+    /// Does what the open window of a quest asks for: accept it, complete it, pick the first answer, agree, or hand over the quest's items.
+    /// Returns what it did for the log, or null if no window waits. Only call this while the plugin does that quest.
+    /// </summary>
+    /// <param name="filled">Slots of the hand-over window that were filled already.</param>
+    public static string? AnswerQuest(uint quest, ref int filled)
+    {
+        if (IsWindowReady("JournalAccept"))
+        {
+            // Another quest would be a surprise, so that one is left to the player.
+            var addon = (AddonJournalAccept*)Plugin.GameGui.GetAddonByName("JournalAccept").Address;
+            var title = addon->QuestTitleText == null ? string.Empty : addon->QuestTitleText->NodeText.ToString();
+            var name = Plugin.DataManager.GetExcelSheet<Quest>().GetRow(quest).Name.ExtractText();
+            return title.Contains(name, StringComparison.OrdinalIgnoreCase) && Click(&addon->AtkUnitBase, addon->AcceptButton) ? "Accepted " + title : null;
+        }
+
+        if (IsWindowReady("JournalResult"))
+        {
+            var addon = (AddonJournalResult*)Plugin.GameGui.GetAddonByName("JournalResult").Address;
+            return Click(&addon->AtkUnitBase, addon->CompleteButton) ? "Completed" : null;
+        }
+
+        if (IsWindowReady("Request"))
+        {
+            // Each slot opens a small menu with the item that fits. The button works once all slots are filled.
+            var addon = (AddonRequest*)Plugin.GameGui.GetAddonByName("Request").Address;
+            if (Click(&addon->AtkUnitBase, addon->HandOverButton))
+                return "Handed over";
+            if (IsWindowReady("ContextIconMenu"))
+            {
+                filled++;
+                return Callback("ContextIconMenu", false, 0, 0, 1021003, 0, 0) ? $"Put in item {filled}" : null;
+            }
+
+            return filled < addon->EntryCount && Callback("Request", false, 2, filled, 0, 0) ? $"Opened slot {filled + 1}" : null;
+        }
+
+        filled = 0;
+
+        // Someone else can ask a question too, such as an invitation, so these only count during a conversation.
+        if (!Talking)
+            return null;
+        if (IsWindowReady("SelectYesno"))
+        {
+            var question = WindowText("SelectYesno", 0);
+            return Callback("SelectYesno", true, 0) ? "Yes to: " + question : null;
+        }
+
+        // The answers of these quests change nothing. The first one is never the one that sends companions away.
+        foreach (var window in (string[])["SelectString", "SelectIconString", "CutSceneSelectString"])
+        {
+            if (Callback(window, true, 0))
+                return "First answer in " + window;
+        }
+
+        return null;
+    }
+
+    private static bool Click(AtkUnitBase* addon, AtkComponentButton* button)
+    {
+        if (button == null || !button->IsEnabled || button->AtkComponentBase.OwnerNode == null)
+            return false;
+        var click = button->AtkComponentBase.OwnerNode->AtkResNode.AtkEventManager.Event;
+        if (click == null)
+            return false;
+        var data = default(AtkEventData);
+        addon->ReceiveEvent(click->State.EventType, (int)click->Param, click, &data);
+        return true;
+    }
+
     /// <summary>A number the window was filled with, or -1.</summary>
     public static int WindowNumber(string window, int index)
     {
@@ -150,6 +265,15 @@ public static unsafe class GameActions
     }
 
     public static IGameObject? FindNode(uint layoutId) => Plugin.ObjectTable.FirstOrDefault(o => o.Address != 0 && ((NativeObject*)o.Address)->LayoutId == layoutId);
+
+    /// <summary>The nearest person or thing of a quest around a place. Companions that follow the character may be other objects with the same name.</summary>
+    public static IGameObject? FindForQuest(uint baseId, Vector3 place, float range)
+    {
+        var name = baseId < 2000000 ? Plugin.DataManager.GetExcelSheet<ENpcResident>().GetRowOrDefault(baseId)?.Singular.ExtractText() : null;
+        return Plugin.ObjectTable
+            .Where(o => o.IsTargetable && Vector3.Distance(o.Position, place) < range && (o.BaseId == baseId || (!string.IsNullOrEmpty(name) && o.Name.TextValue.Equals(name, StringComparison.OrdinalIgnoreCase))))
+            .OrderBy(o => o.BaseId == baseId ? 0 : 1).ThenBy(o => Vector3.Distance(o.Position, Position)).FirstOrDefault();
+    }
 
     public static IGameObject? FindNpc(uint baseId) => Plugin.ObjectTable.Where(o => o.BaseId == baseId && o.IsTargetable).MinBy(o => Vector3.Distance(o.Position, Position));
 
@@ -242,7 +366,8 @@ public static unsafe class GameActions
         }
     }
 
-    public static bool AgendaShows(int cycle) => Agenda != null && Agenda->CycleDisplayed == cycle;
+    /// <summary>True once the crafts of this day have arrived, not just its number.</summary>
+    public static bool AgendaShows(int cycle) => Agenda != null && Agenda->CycleDisplayed == cycle && WorkshopReader.HasDayArrived(Agenda);
 
     public static int AgendaCycle => Agenda != null ? Agenda->CycleDisplayed : -1;
 
@@ -251,8 +376,10 @@ public static unsafe class GameActions
     public static void ShowCycle(int cycle)
     {
         var agent = AgentMJICraftSchedule.Instance();
-        if (agent != null && agent->Data != null)
-            agent->SetDisplayedCycle(cycle);
+        if (agent == null || agent->Data == null)
+            return;
+        WorkshopReader.Watch.Ask(cycle, agent->Data->CycleDisplayed, Environment.TickCount64);
+        agent->SetDisplayedCycle(cycle);
     }
 
     /// <summary>Loads the shown day again and lets the game update the reserved materials.</summary>
@@ -265,14 +392,18 @@ public static unsafe class GameActions
         agent->Data->Flags1 |= AgentMJICraftSchedule.DataFlags1.MaterialsUpdated;
     }
 
-    public static void Schedule(int craft, int hour, int cycle, int workshop) =>
+    public static void Schedule(int craft, int hour, int cycle, int workshop)
+    {
         MJIManager.Instance()->ScheduleCraft((ushort)craft, (byte)((hour + 17) % 24), (byte)cycle, (byte)workshop);
+        WorkshopReader.Watch.Disturb(Environment.TickCount64);
+    }
 
     public static void SetRestDays(uint mask)
     {
         var agent = AgentMJICraftSchedule.Instance();
         if (agent == null || agent->Data == null)
             return;
+        WorkshopReader.Watch.Disturb(Environment.TickCount64);
         agent->Data->NewRestCycles = mask;
         var result = default(AtkValue);
         var confirm = new AtkValue { Type = AtkValueType.Int, Int = 0 };

@@ -123,8 +123,13 @@ public sealed partial class Jobs
         await this.Gather(targets, token);
     }
 
-    /// <summary>Harvests, sows and waters, in that order.</summary>
-    public async Task TendCrops(CancellationToken token)
+    /// <summary>Harvests, replaces what the crafts do not need if the player wants that, sows and waters, in that order.</summary>
+    public Task TendCrops(CancellationToken token) => this.TendCrops(config.FixCrops, false, token);
+
+    /// <summary>The same, but always replaces what the crafts do not need, and tells if there is nothing to replace.</summary>
+    public Task FixCrops(CancellationToken token) => this.TendCrops(true, true, token);
+
+    private async Task TendCrops(bool replace, bool tell, CancellationToken token)
     {
         if (GameActions.Plots().Length == 0)
         {
@@ -138,27 +143,113 @@ public sealed partial class Jobs
 
         // The plan was made before the harvest, so ask for one that knows the empty plots.
         tracker.ReadNow();
-        if (GameActions.Plots().Any(p => p.Seed == 0))
+        if (this.chosen == null && (tell || GameActions.Plots().Any(p => p.Seed == 0) || this.CurrentPlan is null or { Fixes.Count: > 0 }))
         {
             runner.Show("Choosing what to plant");
-            if (this.chosen == null)
-            {
-                await tracker.PlanAgendaNow().WaitAsync(token);
-                await Runner.Wait(1, token);
-            }
-
-            problem = await this.Sow(this.CurrentPlan?.Plant ?? [], token);
+            await tracker.PlanAgendaNow().WaitAsync(token);
+            await Runner.Wait(1, token);
         }
+
+        if (replace)
+        {
+            problem = await this.ReplacePlants(tell, token);
+            tracker.ReadNow();
+        }
+
+        if (GameActions.Plots().Any(p => p.Seed == 0))
+            problem = Join(problem, await this.Sow(this.CurrentPlan?.Plant ?? [], token));
 
         await this.Water(token);
         if (problem != null)
             throw new JobException(problem);
+
+        static string? Join(string? a, string? b) => a == null ? b : b == null || a == b ? a : a + "\n" + b;
+    }
+
+    /// <summary>
+    /// Digs up what the planner says nothing needs, and sows there what a scheduled craft would lack. The seeds are fetched first,
+    /// so no plot is emptied for nothing. Returns what went wrong, so that sowing and watering still happen.
+    /// </summary>
+    private async Task<string?> ReplacePlants(bool tell, CancellationToken token)
+    {
+        var fixes = this.CurrentPlan?.Fixes ?? [];
+        if (fixes.Count == 0)
+        {
+            if (tell)
+                runner.Say("No plant has to be replaced for the crafts in your agenda.");
+            return null;
+        }
+
+        var lines = fixes.GroupBy(f => (f.Old, f.New)).Select(g => ($"{(g.Count() == 1 ? "1 plot" : $"{g.Count()} plots")} of {Planner.Short(g.Key.Old.Crop)}: {Planner.Short(g.Key.New.Crop)} instead, for the craft of {g.Min(f => f.Saves).ToLocalTime().ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture)}", 0)).ToList();
+        if (!await this.MaySpend(new(SpendKind.Plants, "Replace plants?", lines, 0), token))
+        {
+            runner.Say("You chose to keep the plants.");
+            return null;
+        }
+
+        var wanted = fixes.GroupBy(f => f.New).Select(g => new PlantChoice(g.Key, g.Count(), true)).ToList();
+        var problem = await this.BuyMissingSeeds(wanted, token);
+        var toGather = wanted.Where(w => !w.Crop.Bought && GameActions.Count(w.Crop.SeedId) < w.Plots).ToDictionary(w => w.Crop.Seed, w => w.Plots);
+        if (toGather.Count > 0)
+        {
+            runner.Say("Gathering seeds: " + string.Join(", ", toGather.Keys.Select(Planner.Short)));
+            await this.Gather(toGather, token);
+        }
+
+        var removed = new List<CropFix>();
+        await this.SetMode(IslandMode.Cull, token);
+        foreach (var fix in fixes)
+        {
+            if (GameActions.Count(fix.New.SeedId) <= removed.Count(f => f.New == fix.New))
+            {
+                runner.Say($"Plot {fix.Plot + 1} stays as it is, because there is no seed for {Planner.Short(fix.New.Crop)}.");
+                continue;
+            }
+
+            // Only if the same plant is still there, and it has not become ripe in the meantime.
+            var plot = GameActions.Plots()[fix.Plot];
+            if (plot.Seed != fix.Old.Row || plot.Growth >= Blossom)
+                continue;
+            if (!await this.RemovePlant(plot, token))
+            {
+                problem = $"Could not remove the plant in plot {fix.Plot + 1}.";
+                break;
+            }
+
+            removed.Add(fix);
+            runner.Say($"Removed {Planner.Short(fix.Old.Crop)} from plot {fix.Plot + 1}.");
+        }
+
+        return removed.Count == 0 ? problem
+            : await this.Sow([.. removed.GroupBy(f => f.New).Select(g => new PlantChoice(g.Key, g.Count(), true))], token) ?? problem;
+    }
+
+    private async Task<bool> RemovePlant(GameActions.Plot plot, CancellationToken token)
+    {
+        if (GameActions.IsWindowReady("SelectYesno"))
+            throw new JobException("The game is asking you something. Please answer it first.");
+        var answerAt = long.MaxValue;
+        return await this.UseOnPlot(
+            plot, "Removing the plant",
+            () =>
+            {
+                if (!GameActions.AsksToRemovePlant)
+                    answerAt = long.MaxValue;
+                else if (answerAt == long.MaxValue)
+                    answerAt = Environment.TickCount64 + 300;
+                else if (Environment.TickCount64 >= answerAt && GameActions.Callback("SelectYesno", true, 0))
+                    answerAt = Environment.TickCount64 + 1500;
+                return GameActions.Plots()[plot.Slot].Seed == 0;
+            },
+            token);
     }
 
     /// <summary>Feeds every animal that would starve soon or could be in a better mood. Makes Sweetfeed if there is not enough.</summary>
     public async Task FeedAnimals(CancellationToken token)
     {
         var hungry = GameActions.Animals().Where(a => FeedingRules.ShouldFeed(a.Food, a.Mood, a.Cared)).Select(a => a.Entity).ToList();
+        if (FeedingRules.AlreadyFed(GameActions.Animals().Where(a => !a.Cared).Select(a => a.Food)) is { } fedBefore)
+            runner.Say(fedBefore);
         if (hungry.Count == 0)
         {
             runner.Say("No animal needs food now.");
@@ -173,12 +264,18 @@ public sealed partial class Jobs
 
         await this.SetMode(IslandMode.Feed, token);
         await this.PickItem(Sweetfeed, token);
-        var fed = await this.VisitAnimals(hungry, "Feeding", id => GameActions.Animals().FirstOrDefault(a => a.Entity == id).Food > FeedingRules.Full - 2,
-            () => GameActions.Count(Sweetfeed) > 0, token);
+        var (fed, refused) = await this.VisitAnimals(hungry, "Feeding", id => Food(id) > FeedingRules.Full - 2, () => GameActions.Count(Sweetfeed) > 0, token,
+            id => FeedingRules.MayHaveEaten(Food(id)));
 
-        runner.Say($"Fed {fed} of {hungry.Count} animals.");
-        if (fed < hungry.Count)
+        if (refused > 0)
+            runner.Say(refused == 1 ? "1 more had already eaten, so the game did not let it eat again yet." : $"{refused} more had already eaten, so the game did not let them eat again yet.");
+        var expected = hungry.Count - refused;
+        if (expected > 0)
+            runner.Say($"Fed {fed} of {expected} hungry animals.");
+        if (fed < expected)
             throw new JobException("Some animals are still hungry.");
+
+        static int Food(uint id) => GameActions.Animals().FirstOrDefault(a => a.Entity == id).Food;
     }
 
     /// <summary>Clicks the sign of everything whose construction is over, then starts every workshop, granary and cabin upgrade whose materials are there.</summary>
@@ -262,23 +359,9 @@ public sealed partial class Jobs
     private async Task<string?> Sow(IReadOnlyList<PlantChoice> choices, CancellationToken token)
     {
         var sown = 0;
-        string? problem = null;
         var sownNow = new Dictionary<int, int>(); // per crop, kept while gathering seeds in between
         choices = [.. choices.GroupBy(c => c.Crop.Row).Select(g => g.First() with { Plots = g.Sum(c => c.Plots) })];
-        var toBuy = choices.Where(c => c.Crop.Bought).Select(c => (c.Crop, Count: c.Plots - GameActions.Count(c.Crop.SeedId))).Where(c => c.Count > 0).ToList();
-        if (toBuy.Count > 0)
-        {
-            try
-            {
-                await this.BuySeeds(toBuy, token);
-            }
-            catch (JobException ex)
-            {
-                // The seeds that are there can still be sown.
-                problem = ex.Message;
-                await CloseWindows(token);
-            }
-        }
+        var problem = await this.BuyMissingSeeds(choices, token);
 
         for (var round = 0; round < 2; round++)
         {
@@ -314,6 +397,24 @@ public sealed partial class Jobs
         return problem;
     }
 
+    /// <summary>Returns what went wrong: the seeds that are there can still be sown.</summary>
+    private async Task<string?> BuyMissingSeeds(IEnumerable<PlantChoice> choices, CancellationToken token)
+    {
+        var toBuy = choices.Where(c => c.Crop.Bought).Select(c => (c.Crop, Count: c.Plots - GameActions.Count(c.Crop.SeedId))).Where(c => c.Count > 0).ToList();
+        if (toBuy.Count == 0)
+            return null;
+        try
+        {
+            await this.BuySeeds(toBuy, token);
+            return null;
+        }
+        catch (JobException ex)
+        {
+            await CloseWindows(token);
+            return ex.Message;
+        }
+    }
+
     private async Task Water(CancellationToken token)
     {
         var dry = GameActions.Plots().Where(p => p.Seed != 0 && !p.Cared && p.Water < FullWater).ToList();
@@ -346,14 +447,19 @@ public sealed partial class Jobs
         }
 
         runner.Show($"{what}, plot {plot.Slot + 1}");
-        return await this.Use(() => GameActions.FindNode(plot.LayoutId), done, 2.5f, this.Walk, token);
+        return await this.Use(() => GameActions.FindNode(plot.LayoutId), done, 2.5f, this.Walk, token) == UseResult.Worked;
     }
 
-    /// <summary>Uses the current mode on each animal, always the nearest one next. Returns how many worked.</summary>
-    private async Task<int> VisitAnimals(IEnumerable<uint> ids, string what, Func<uint, bool> done, Func<bool> goOn, CancellationToken token)
+    /// <summary>
+    /// Uses the current mode on each animal, always the nearest one next. Returns how many worked, and how many the game does not let
+    /// you select although nothing is wrong with them, as <paramref name="fine"/> says.
+    /// </summary>
+    private async Task<(int Worked, int Refused)> VisitAnimals(
+        IEnumerable<uint> ids, string what, Func<uint, bool> done, Func<bool> goOn, CancellationToken token, Func<uint, bool>? fine = null)
     {
         var left = ids.ToHashSet();
         var worked = 0;
+        var refused = 0;
         var searched = false;
         await this.EnterPasture(token);
         while (left.Count > 0 && goOn())
@@ -374,15 +480,18 @@ public sealed partial class Jobs
             var name = animal.Name.ToString();
             left.Remove(id);
             runner.Show($"{what} {name}, {left.Count} more after this");
-            if (await this.Use(() => Plugin.ObjectTable.FirstOrDefault(o => o.EntityId == id), () => done(id), 2.5f + animal.HitboxRadius, this.GoInPasture, token))
+            var result = await this.Use(() => Plugin.ObjectTable.FirstOrDefault(o => o.EntityId == id), () => done(id), 2.5f + animal.HitboxRadius, this.GoInPasture, token);
+            if (result == UseResult.Worked)
                 worked++;
+            else if (result == UseResult.NotSelectable && fine?.Invoke(id) == true)
+                refused++;
             else
                 runner.Say($"{what} {name} did not work.");
         }
 
         if (left.Count > 0 && goOn())
             runner.Say($"Could not find {left.Count} of your animals.");
-        return worked;
+        return (worked, refused);
     }
 
     private async Task EnterPasture(CancellationToken token)
@@ -413,12 +522,12 @@ public sealed partial class Jobs
     private Task<bool> Walk(Vector3 target, float range, CancellationToken token) => mover.GoTo(target, range, token);
 
     /// <summary>Goes to something, uses the current mode on it, and waits for the effect. Animals walk around, so it looks again each time.</summary>
-    private async Task<bool> Use(Func<IGameObject?> find, Func<bool> done, float reach, Func<Vector3, float, CancellationToken, Task<bool>> go, CancellationToken token)
+    private async Task<UseResult> Use(Func<IGameObject?> find, Func<bool> done, float reach, Func<Vector3, float, CancellationToken, Task<bool>> go, CancellationToken token)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
             if (find() is not { } target)
-                return done();
+                return done() ? UseResult.Worked : UseResult.Failed;
             await go(target.Position, attempt == 0 ? reach : 1.5f, token);
             await this.GetOffMount(token);
             await StandStill(token);
@@ -428,7 +537,18 @@ public sealed partial class Jobs
             {
                 await Runner.Until(() => !GameActions.Busy, 5000, token);
                 if (find() is not { } now)
-                    return done();
+                    return done() ? UseResult.Worked : UseResult.Failed;
+
+                // What the current mode cannot be used on cannot be selected either, so more clicks would not help.
+                if (!now.IsTargetable)
+                {
+                    if (!await Runner.Until(() => done() || find() is { IsTargetable: true }, 1000, token))
+                        return UseResult.NotSelectable;
+                    if (done() || find() is not { } again)
+                        break;
+                    now = again;
+                }
+
                 var before = GameActions.Conditions();
                 GameActions.Interact(now);
                 if (!await Runner.Until(() => done() || GameActions.Conditions().Except(before).Any(), 900, token))
@@ -440,11 +560,13 @@ public sealed partial class Jobs
             if (!done())
                 continue;
             await Runner.Until(() => !GameActions.Busy, 3000, token);
-            return true;
+            return UseResult.Worked;
         }
 
-        return false;
+        return UseResult.Failed;
     }
+
+    private enum UseResult { Worked, NotSelectable, Failed }
 
     private static async Task StandStill(CancellationToken token)
     {
@@ -556,7 +678,7 @@ public sealed partial class Jobs
         }
 
         GameActions.Callback("SelectString", true, 0);
-        if (!await Runner.Until(() => GameActions.IsWindowReady("MJIBuilding"), 6000, token))
+        if (!await Runner.Until(() => GameActions.IsWindowReady("MJIBuilding"), 15000, token))
             throw new JobException("The construction window did not open. Please close what is open and upgrade it by hand.");
         await Runner.Wait(500, token);
 
@@ -622,7 +744,7 @@ public sealed partial class Jobs
         runner.Show("Buying seeds");
         await this.OpenMenu(ProduceProducer, token);
         GameActions.Callback("SelectString", true, 1); // "Purchase seeds."
-        if (!await Runner.Until(() => GameActions.IsWindowReady(window), 6000, token))
+        if (!await Runner.Until(() => GameActions.IsWindowReady(window), 15000, token))
             throw new JobException("The seed shop did not open. Please close what is open.");
         await Runner.Wait(500, token);
 

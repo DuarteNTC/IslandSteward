@@ -13,7 +13,7 @@ namespace IslandSteward.Windows;
 /// <summary>The content of the main window: a menu on the left and one page on the right.</summary>
 public sealed partial class Dashboard(IDashboardHost host)
 {
-    public enum Page { Today, Workshops, Shopping, Farm, Goals, Island, History }
+    public enum Page { Today, Workshops, Shopping, Farm, Goals, Quests, Island, History }
 
     private const float MenuWidth = 190, NarrowMenu = 56, NarrowWindow = 760;
 
@@ -87,6 +87,7 @@ public sealed partial class Dashboard(IDashboardHost host)
         this.MenuItem(Page.Shopping, FontAwesomeIcon.ShoppingBasket, "Shopping list", narrow);
         this.MenuItem(Page.Farm, FontAwesomeIcon.Leaf, "Farm EXP", narrow);
         this.MenuItem(Page.Goals, FontAwesomeIcon.Flag, "Goals", narrow);
+        this.MenuItem(Page.Quests, FontAwesomeIcon.Scroll, "Quests", narrow, Quests.Open(this.Snapshot) != null ? 1 : 0);
         this.MenuItem(Page.Island, FontAwesomeIcon.Umbrella, "My island", narrow);
         this.MenuItem(Page.History, FontAwesomeIcon.History, "History", narrow);
         if (MenuButton(FontAwesomeIcon.Cog, "Settings", narrow, false, 0))
@@ -165,6 +166,9 @@ public sealed partial class Dashboard(IDashboardHost host)
                 break;
             case Page.Goals:
                 this.DrawGoals();
+                break;
+            case Page.Quests:
+                this.DrawQuests();
                 break;
             case Page.Island:
                 this.DrawIsland();
@@ -246,10 +250,16 @@ public sealed partial class Dashboard(IDashboardHost host)
         {
             case JobKind.Everything:
                 return "First chooses what your workshops will make. Then it does what those recipes need: animals, crops, granaries and gathering, and it finishes and upgrades buildings. At the end it puts the same crafts into the agenda.\n\nIf one step fails, the next one still runs.";
+            case JobKind.Quest:
+                return "Goes to everyone the quest needs, reads on, gives the first answer when asked, and completes it. You can watch the scenes or skip them with Esc.\n\nIf a step does not work, it stops and tells you which one. Do that step yourself and press the button again.";
             case JobKind.Animals:
                 return "Collects what your animals dropped, then feeds the hungry ones. Makes Sweetfeed from apples if there is not enough.";
             case JobKind.Crops:
                 return "Harvests what is ripe, sows what the workshops need and waters what is dry. Missing seeds are bought for 2 cowries each, after asking you, or gathered.";
+            case JobKind.FixCrops:
+                return host.Agenda is { Fixes.Count: > 0 } plan
+                    ? "Gets the seeds, digs up plants that no craft needs, and sows what is missing:\n" + string.Join("\n", plan.Fixes.Select(f => $"Plot {f.Plot + 1}: {Planner.Short(f.New.Crop)} instead of {Planner.Short(f.Old.Crop)}")) + "\n\nThen it does the same as \"Tend crops\". It asks you before it digs anything up, unless you turned that off."
+                    : "Checks again, and tends the crops as usual if nothing has to be replaced.";
             case JobKind.Buildings:
                 var ready = this.Plan.Goals.Where(g => g.Upgrade != null && g.Status == GoalStatus.Ready).ToList();
                 return "Clicks the sign of everything that is finished, then starts the upgrades you have materials for." +
@@ -265,7 +275,7 @@ public sealed partial class Dashboard(IDashboardHost host)
             case JobKind.FarmItems:
                 return "Gathers the items in your list until each one has reached its goal.";
             default:
-                return "Opens the workshop agenda and fills every empty day whose materials you already have. Days that already have crafts stay as they are.";
+                return "Opens the workshop agenda and fills every empty day of this week and the next. It may also move next week's rest days, if that earns more and those days are empty. Days that already have crafts stay as they are.\n\nMaterials are only used when a craft starts, so days are also filled while some are still growing. You can change both in the settings.";
         }
     }
 

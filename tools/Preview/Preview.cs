@@ -36,6 +36,7 @@ internal sealed class Host : IDashboardHost
     public bool NewReport { get; set; }
     public void Recalculate() { }
     public void OpenSettings() { }
+    public void ShowOnMap(float x, float y, string name) { }
     public ImTextureID? ItemIcon(uint item) => null;
     public ImTextureID? Logo { get; set; }
 }
@@ -97,6 +98,18 @@ internal static unsafe class Preview
         host.Reports = [Example(), new JobReport { Name = "Tending the crops", Start = now.AddHours(-3), End = now.AddHours(-3).AddSeconds(41), Cowries = -24, Exp = 80, Steps = [new() { Name = "Tending the crops", State = StepState.Done, Lines = ["Sowed 2 plots."] }] }];
         if (steady)
         {
+            if (args.Length > 10)
+            {
+                var (w, h) = (int.Parse(args[9]), int.Parse(args[10]));
+                foreach (var (kickWidth, kickHeight, kicks) in new[] { (w, h, 0), (500, h, 1), (w, 300, 2), (w, h - 20, 1) })
+                {
+                    Console.WriteLine($"from {kickWidth}x{kickHeight}");
+                    Trace(Enum.Parse<Dashboard.Page>(args[8]), w, h, kickWidth, kickHeight, kicks);
+                }
+
+                return;
+            }
+
             CheckSteady();
             return;
         }
@@ -114,6 +127,18 @@ internal static unsafe class Preview
         question = new(SpendKind.Granaries, "Send the granaries?", [("Granary 1 to Wild Woods, 5 more days", 250), ("Granary 2 to Fatal Falls, 5 more days", 250)], 1045);
         Shot("Question", Dashboard.Page.Today);
         question = null;
+        host.Farm.End = FarmEnd.Time;
+        host.Farm.After = FarmAfter.ShutDown;
+        Shot("Farm-time", Dashboard.Page.Farm);
+        question = new(SpendKind.Plants, "Replace plants?", [("1 plot of Wheat: Popoto instead, for the craft of Wed 30 Dec, 13:00", 0), ("2 plots of Parsnip: Onion instead, for the craft of Thu 31 Dec, 09:00", 0)], 0);
+        Shot("Question-plants", Dashboard.Page.Shopping);
+        question = null;
+        var real = host.Snapshot!;
+        host.Snapshot = real with { Rank = 15, VisionRow = 37 };
+        Shot("Quests-ready", Dashboard.Page.Quests);
+        host.Snapshot = real with { Rank = 15, VisionRow = 37, QuestsAccepted = [70299], QuestSteps = new() { [70299] = 3 } };
+        Shot("Quests-journal", Dashboard.Page.Quests);
+        host.Snapshot = real;
         host.RunningJob = "Tending the crops";
         host.Status = "Sowing, plot 7";
         Shot("Today-running", Dashboard.Page.Today);
@@ -144,6 +169,25 @@ internal static unsafe class Preview
             Console.WriteLine(name);
         }
 
+        // Shows what a page does over time after the window got this size: "trace <page> <width> <height>" behind the fonts.
+        void Trace(Dashboard.Page page, int w, int h, int kickWidth, int kickHeight, int kicks)
+        {
+            dashboard.Current = page;
+            (width, height) = ((int)(kickWidth * scale), (int)(kickHeight * scale));
+            for (var frame = 0; frame < kicks; frame++)
+                Frame();
+            (width, height) = ((int)(w * scale), (int)(h * scale));
+            var last = 0;
+            for (var frame = 0; frame < 300; frame++)
+            {
+                Frame();
+                var shape = Shape(ImGui.GetDrawData());
+                if (shape != last)
+                    Console.WriteLine($"frame {frame}: changed, boxes {string.Join(" ", new[] { "loopcards", "loops", "farmitems" }.Select(g => $"{g} {Ui.PanelHeight(g)}"))}");
+                last = shape;
+            }
+        }
+
         // Nothing changes on the island here, so once a window has settled, every frame must be equal to the one before. If not, it flickers.
         void CheckSteady()
         {
@@ -164,7 +208,8 @@ internal static unsafe class Preview
                         for (var frame = 0; frame < wheel; frame++)
                             Scroll(-1);
 
-                        for (var frame = 0; frame < 10; frame++)
+                        // The scrollbar goes away a few frames after everything fits, and the boxes follow. That takes up to 11 frames.
+                        for (var frame = 0; frame < 14; frame++)
                             Frame();
                         var before = Shape(ImGui.GetDrawData());
                         var same = true;

@@ -37,13 +37,19 @@ It plans this week and the next, hour by hour, for all your workshops. The plan 
 
 ### Know what to get, and where
 
-The shopping list shows every missing item, where it comes from, and the day it is needed.
+The shopping list follows every material of the planned crafts to where it comes from: what to plant and by when, which animals drop it and where they live, what to gather, and where to send the granaries. It also says whether it comes in time. If a scheduled craft would lack a crop, **Fix crops** digs up plants that nothing needs and sows the right ones. It asks you first.
 
 <img src="docs/images/shopping.png" alt="The Shopping list page with each missing item, its source and the day it is needed" width="820">
 
+### Island quests
+
+The **Quests** page lists the six island quests with everything each one needs. Once a quest is open, a button does it: it goes to everyone involved, reads on, gives the first answer when asked, and completes it. If a step does not work, it stops and tells you which one. Finished quests stay on the page in green.
+
+<img src="docs/images/quests.png" alt="The Quests page with three finished quests in green and what the next ones need" width="820">
+
 ### Farm EXP or items
 
-- **EXP:** go around a loop on the ground, or one on the mountain top once you can fly. It stops at the next rank, after an hour, or when you say so, and shows the EXP per hour.
+- **EXP:** go around a loop on the ground, or one on the mountain top once you can fly. It stops at the next rank, after an hour, after a time you set as hh:mm, or when you say so, and shows the EXP per hour. When it reaches that end, it can log you out, close the game or shut down the PC, at once and without asking again.
 - **Items:** choose what you want and how many. It gathers until you have them.
 - **Selling:** it can sell loop items that fill up. This is off by default because it cannot be undone. It keeps the amount you choose and what your workshops and next buildings need.
 
@@ -89,22 +95,28 @@ It does not ask about materials: upgrades use them, and feed uses up apples. Hov
 
 ## What works today
 
-Version 0.7.0.0, tested on one island at rank 13.
+Version 0.10.0.0, tested on one island at rank 13.
 
 | Part | In the game |
 |---|---|
 | Reading the island, planning and goals | ✅ Works |
 | Collecting leavings and feeding animals | ✅ Works |
-| Sowing | ✅ Works |
+| Sowing and watering | ✅ Works |
 | Choosing the crafts and filling the agenda | ✅ Works |
 | Sending the granaries | ✅ Works |
-| Buying seeds | 🧪 Fixed after a failed test, not tried again yet |
-| Upgrading buildings | 🧪 Fixed after a failed test, not tried again yet |
-| Harvesting and watering | 🧪 Not tried yet |
-| Finishing buildings and landmarks | 🧪 Not tried yet |
-| Gathering, farming EXP and items | 🧪 Not tried yet |
-| Selling | 🧪 Not tried yet |
-| Flying | 🧪 Not tried yet |
+| Buying seeds | ✅ Works |
+| Upgrading buildings | ✅ Works |
+| Gathering what the workshops need | ✅ Works |
+| Replacing plants the crafts do not need | 🧪 Not tried yet |
+| Harvesting | 🧪 Not tried yet |
+| Finishing buildings and landmarks | ✅ Works for workshops, landmarks not tried yet |
+| Farming EXP | ✅ The flying loop works, also with selling in between. The loop on the ground is not tried yet |
+| Farming items | 🧪 Not tried yet |
+| Logging out after farming | ✅ Works |
+| Closing the game or shutting down the PC after farming | 🧪 Not tried yet |
+| Selling | ✅ Works |
+| Doing island quests | 🧪 Not tried yet |
+| Flying | ✅ Works |
 
 **Planned:** catching, calling and petting animals, crafting island tools, and building new plots and landmarks.
 
@@ -145,8 +157,10 @@ In the settings you can choose:
 - whether you ride the company chocobo or a random mount
 - whether it flies when the island allows it
 - whether it picks next week's rest days
+- whether it fills the agenda before all materials are there (they are only used when a craft starts)
 - how long the granaries go out for, from 1 to 7 days
-- whether it asks before spending cowries on granaries and on seeds
+- whether tending the crops also replaces plants the crafts do not need
+- whether it asks before spending cowries on granaries and on seeds, and before replacing plants
 
 ## Questions
 
@@ -207,7 +221,7 @@ Raise `<Version>` in `IslandSteward/IslandSteward.csproj` and push a matching ta
 ## Credits
 
 - [Overseas Casuals](https://github.com/Overseas-Casuals/recs-bot-java): the workshop supply peaks for each season
-- [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox): the gathering spots of the two EXP loops
+- [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox): the two EXP loops, with their exact spots and paths (its licence is AGPL-3.0)
 - [visland](https://github.com/awgil/ffxiv_visland): showed how island windows and workshops can be controlled
 - [vnavmesh](https://github.com/awgil/ffxiv_navmesh): finds the paths
 - [Dalamud](https://github.com/goatcorp/Dalamud) and [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs): make plugins like this possible

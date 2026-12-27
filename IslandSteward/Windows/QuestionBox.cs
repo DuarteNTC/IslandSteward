@@ -7,7 +7,7 @@ using IslandSteward.Planning;
 
 namespace IslandSteward.Windows;
 
-/// <summary>Asks before cowries are spent. Like the dashboard it uses no plugin services, so tools/Preview can draw it.</summary>
+/// <summary>Asks before cowries are spent or plants are dug up. Like the dashboard it uses no plugin services, so tools/Preview can draw it.</summary>
 public sealed class QuestionBox
 {
     private const float Width = 380;
@@ -26,19 +26,19 @@ public sealed class QuestionBox
         ImGui.Dummy(new Vector2(Width * Ui.Scale, 0)); // the window is as wide as its content
         var right = ImGui.GetCursorPosX() + (Width * Ui.Scale);
         using var wrap = ImRaii.TextWrapPos(right);
-        Ui.Tile(FontAwesomeIcon.Coins, Ui.Gold, 40);
-        using (ImRaii.Group())
-        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 2)))
-        {
-            using (Ui.HeadingFont())
-                ImGui.Text(question.Title);
-            using (ImRaii.PushColor(ImGuiCol.Text, Ui.Muted))
-                ImGui.TextUnformatted($"This costs {question.Total:N0} of your {question.Have:N0} seafarer's cowries.");
-        }
+        var plants = question.Kind == SpendKind.Plants;
+        Head(plants ? FontAwesomeIcon.Seedling : FontAwesomeIcon.Coins, plants ? Ui.Green : Ui.Gold, question.Title,
+            plants ? "Your crafts need none of the plants that are removed. What was growing there is lost." : $"This costs {question.Total:N0} of your {question.Have:N0} seafarer's cowries.");
 
         ImGui.Spacing();
         foreach (var (what, cowries) in question.Lines)
         {
+            if (plants)
+            {
+                ImGui.TextUnformatted(what);
+                continue;
+            }
+
             var price = $"{cowries:N0}";
             var top = ImGui.GetCursorPosY();
             using (ImRaii.TextWrapPos(right - (60 * Ui.Scale)))
@@ -50,7 +50,7 @@ public sealed class QuestionBox
         }
 
         ImGui.Spacing();
-        ImGui.Checkbox(question.Kind == SpendKind.Granaries ? "Don't ask again for granaries" : "Don't ask again for seeds", ref this.never);
+        ImGui.Checkbox(question.Kind switch { SpendKind.Granaries => "Don't ask again for granaries", SpendKind.Seeds => "Don't ask again for seeds", _ => "Don't ask again before replacing plants" }, ref this.never);
         Ui.Tooltip("Only counts if you say yes. You can turn the question back on in the settings.");
         ImGui.Spacing();
 
@@ -59,7 +59,20 @@ public sealed class QuestionBox
         if (Ui.Button("No, skip this", size))
             answer(false, false);
         ImGui.SameLine();
-        if (Ui.Button($"Yes, spend {question.Total:N0}", size, true))
+        if (Ui.Button(plants ? "Yes, replace" : $"Yes, spend {question.Total:N0}", size, true))
             answer(true, this.never);
+    }
+
+    private static void Head(FontAwesomeIcon icon, Vector4 color, string title, string text)
+    {
+        Ui.Tile(icon, color, 40);
+        using (ImRaii.Group())
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 2)))
+        {
+            using (Ui.HeadingFont())
+                ImGui.TextUnformatted(title);
+            using (ImRaii.PushColor(ImGuiCol.Text, Ui.Muted))
+                ImGui.TextUnformatted(text);
+        }
     }
 }

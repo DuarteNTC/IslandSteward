@@ -4,9 +4,10 @@ using System.Linq;
 
 namespace IslandSteward.Planning;
 
-public enum SpendKind { Granaries, Seeds }
+/// <summary>Plants cost no cowries, but what is dug up is lost.</summary>
+public enum SpendKind { Granaries, Seeds, Plants }
 
-/// <summary>What the player is asked before seafarer's cowries are spent.</summary>
+/// <summary>What the player is asked before seafarer's cowries are spent, or plants are dug up.</summary>
 /// <param name="Lines">What is paid for, and its price.</param>
 /// <param name="Have">Cowries the player has now.</param>
 public sealed record SpendQuestion(SpendKind Kind, string Title, IReadOnlyList<(string What, int Cowries)> Lines, int Have)

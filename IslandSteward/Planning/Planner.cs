@@ -211,6 +211,30 @@ public sealed class Planner(IslandData data)
         }
     }
 
+    public static bool IsVisionDone(IslandSnapshot s, string vision) => s.VisionRow > Visions.First(v => v.Name == vision).LastRow;
+
+    /// <summary>What a vision that is not finished asks for, as far as an island quest waits for it.</summary>
+    public static IEnumerable<Requirement> VisionNeeds(IslandSnapshot s, string vision)
+    {
+        switch (vision)
+        {
+            case "The Perfect Paradise":
+                return Built(3, 4);
+            case "The Land of Luxury":
+                return Built(4, 5);
+            case "An Idyllic Island":
+                var best = s.Workshops.Concat(s.Granaries).Count(b => b.Level == 5 && !b.Constructing);
+                return [Count("Cozy cabin at level", s.Cabin, 5), Count("Workshops and granaries at level V:", best, 6)];
+            default:
+                return [];
+        }
+
+        IEnumerable<Requirement> Built(int workshops, int landmarks) =>
+            [Count("Workshops finished:", Finished(s.Workshops), workshops), Count("Granaries finished:", Finished(s.Granaries), 2), Count("Landmarks finished:", FinishedLandmarks(s), landmarks)];
+
+        static Requirement Count(string text, int have, int need) => new($"{text} {Math.Min(have, need)} of {need}", have >= need);
+    }
+
     private static int Finished(List<BuildingState> buildings) => buildings.Count(b => b.Level > 1 || (b.Level == 1 && !b.Constructing));
 
     private static int FinishedLandmarks(IslandSnapshot s) => s.Landmarks.Count(l => l.Id != 0 && !l.Constructing);
