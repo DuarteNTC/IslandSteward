@@ -108,7 +108,7 @@ It does not ask about materials: upgrades use them, and feed uses up apples. Hov
 
 ## What works today
 
-Version 0.13.3.0, tested on one island at ranks 13 to 15.
+Version 0.13.4.0, tested on one island at ranks 13 to 15.
 
 | Part | In the game |
 |---|---|
@@ -159,7 +159,7 @@ Then:
 
 If Island Steward is not in the list, look at the [releases](https://github.com/DuarteNTC/IslandSteward/releases). If there is none yet, you can build it yourself, see [For developers](#for-developers).
 
-The first job that needs to walk may wait a few minutes while vnavmesh makes a map of your island. This happens again when your buildings change.
+The first job that needs to walk may wait a few minutes while vnavmesh makes a map of your island. After that, the map is only made again when something new on your island blocks a way.
 
 ## Commands and settings
 

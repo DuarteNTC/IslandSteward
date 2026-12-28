@@ -16,6 +16,17 @@ public static class WalkMap
     public static string KeyOf(IslandSnapshot s, ulong character) => string.Join('|', character.ToString("X"), s.VillageLevel, s.Cabin, Finished(s.Cropland), Finished(s.Pasture),
         string.Join(',', s.Workshops.Select(Finished)), string.Join(',', s.Granaries.Select(Finished)), string.Join(',', s.Landmarks.Select(l => l.Constructing ? 0 : l.Id)));
 
+    /// <summary>
+    /// Whether the map must be made again before the first step: there is none for this character's island yet, or the player asked for a new one.
+    /// </summary>
+    public static bool IsMissing(string madeFor, string now) => now.Length > 0 && madeFor.Split('|')[0] != now.Split('|')[0];
+
+    /// <summary>
+    /// Something was finished since the map was made. Most ways stay the same then, and making the map takes 15 seconds in which the game stutters,
+    /// so it is only made again once a way turns out to be closed or the character gets stuck.
+    /// </summary>
+    public static bool IsOld(string madeFor, string now) => now.Length > 0 && madeFor != now;
+
     private static int Finished(BuildingState building) => building.Constructing ? building.Level - 1 : building.Level;
 
     /// <summary>

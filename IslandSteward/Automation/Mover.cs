@@ -15,10 +15,14 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
     private const float SecondsToMount = 4;
     private const float WorthFlying = 40; // taking off and landing takes about as long as this many yalms on the ground
     private const int WaitAfterFailedTakeOffMs = 600000;
+    private const string NoWay = "The walk map shows no way there, and your island has changed since it was made. vnavmesh makes it again.";
+    private const string Blocked = "Something is in the way, and your island has changed since the walk map was made. vnavmesh makes it again.";
     private static readonly Vector3 Base = new(-268, 40, 226);
     private readonly List<(Vector3 Goal, Vector3 From)> notByAir = [];
     private long noTakeOffBefore;
     private string flightStatus = string.Empty;
+
+    private bool MapIsOld => WalkMap.IsOld(config.MapMadeFor, mapKey());
 
     /// <summary>Goes to a place. False if it cannot be reached. The character does not move at all if there is no way.</summary>
     /// <param name="reach">How close to the target the map has to lead. More than 1 for mammets behind a counter.</param>
@@ -28,10 +32,9 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
     {
         if (InRange(target, range))
             return true;
-        if (newMap)
-            await this.PrepareMap(token);
-        else
-            await this.WaitForMesh(token);
+        await this.WaitForMesh(token);
+        if (newMap && WalkMap.IsMissing(config.MapMadeFor, mapKey()))
+            await this.MakeMap("vnavmesh makes a walk map of your island.", token);
         ride &= !escort;
         if (!escort)
             await this.ReturnIfShorter(target, token);
@@ -46,14 +49,19 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
             var (path, flying) = await this.FindWay(goal, ride && fly && attempt < 2, reach, token);
             if (path == null)
             {
-                if (escort)
-                    return false;
+                // Either the goal is closed off, or only the place where the character stands. Isle Return helps with the second one.
+                if (!escort)
+                {
+                    var fromBase = await navmesh.Find(Base, goal, false).WaitAsync(TimeSpan.FromSeconds(30), token);
+                    await Runner.Wait(1, token);
+                    if (WalkMap.IsWhole(fromBase, reach) && await this.IsleReturn(token))
+                        continue;
+                }
 
-                // Either the goal is closed off, or the character stands somewhere closed off. Only the second one can be helped.
-                var fromBase = await navmesh.Find(Base, goal, false).WaitAsync(TimeSpan.FromSeconds(30), token);
-                await Runner.Wait(1, token);
-                if (!WalkMap.IsWhole(fromBase, reach) || !await this.IsleReturn(token))
+                if (!newMap || !this.MapIsOld)
                     return false;
+                await this.MakeMap(NoWay, token);
+                attempt = -1;
                 continue;
             }
 
@@ -66,6 +74,14 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
             navmesh.Stop();
             if (InRange(target, range + 3))
                 return true;
+            if (attempt > 0 && newMap && this.MapIsOld)
+            {
+                // The second time in a row: probably something new stands in the way.
+                await this.MakeMap(Blocked, token);
+                attempt = -1;
+                continue;
+            }
+
             if (GameActions.Flying)
                 continue;
             GameActions.General(GameActions.Jump);
@@ -330,16 +346,12 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
         }
     }
 
-    /// <summary>Has vnavmesh make its map again when something was built since the last time.</summary>
-    private async Task PrepareMap(CancellationToken token)
+    /// <summary>Has vnavmesh make its map again. Takes 15 seconds or more, and the game can stutter meanwhile, so only when nothing else helps.</summary>
+    private async Task MakeMap(string reason, CancellationToken token)
     {
-        await this.WaitForMesh(token);
         var key = mapKey();
-        if (key.Length == 0 || config.MapMadeFor == key)
-            return;
-
-        navmesh.Stop();
-        runner.Say("Your island changed, so vnavmesh makes its walk map again. This happens once and can take a few minutes.");
+        await this.TakeOver(token);
+        runner.Say(reason);
         var start = Environment.TickCount64;
         navmesh.Rebuild();
         await Runner.Until(() => !navmesh.Ready, 5000, token);

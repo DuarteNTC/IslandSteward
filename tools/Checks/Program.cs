@@ -391,6 +391,16 @@ Check("a finished upgrade does", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank1
     Check("finishing them does not", WalkMap.KeyOf(With(new(3, 0, false), new(4, 0, false)), 1) == before, false);
 }
 
+{
+    var made = WalkMap.KeyOf(rank13, 1);
+    var changed = WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level + 1, 0, false) }, 1);
+    Check("the same island keeps its map", (WalkMap.IsMissing(made, made), WalkMap.IsOld(made, made)), (false, false));
+    Check("a finished building only makes the map old", (WalkMap.IsMissing(made, changed), WalkMap.IsOld(made, changed)), (false, true));
+    Check("another character needs a map first", WalkMap.IsMissing(made, WalkMap.KeyOf(rank13, 2)), true);
+    Check("asking for a new map works", WalkMap.IsMissing(string.Empty, made), true);
+    Check("an island not read yet needs none", (WalkMap.IsMissing(made, string.Empty), WalkMap.IsOld(made, string.Empty)), (false, false));
+}
+
 // The exporter behind the counter, from the real map.
 System.Numerics.Vector3[] counter = [At(-268, 40, 226), At(-266.4f, 41.3f, 209.4f), At(-266.3f, 41.3f, 207.9f)];
 Check("someone behind a counter counts as reached only from within reach", (WalkMap.IsWhole(counter), WalkMap.IsWhole(counter, 3.5f)), (false, true));
