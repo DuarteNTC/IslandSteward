@@ -17,6 +17,11 @@ internal static class PastureChecks
     private static void Rules(Action<string, object?, object?> check)
     {
         check("43 animals, each with two different items", WildAnimal.All.Count(a => a.Bonus.StartsWith("Sanctuary ") && a.Bonus != a.Leaving), 43);
+        check("the Coblyn is the one from the recording", WildAnimal.All.First(a => a.Name == "Coblyn").Base, 14914u);
+        check("all animals have their own number", WildAnimal.All.Select(a => a.Base).Distinct().Count(), 43);
+        var places = PlaceData.Load();
+        check("a place that can be reached is near every animal", string.Join(", ", WildAnimal.All.Where(a => !places.Nodes.Any(n => places.NodeTypes.First(t => t.Name == n.Type) is { Dive: false } t && t.Cave == a.Cave
+            && Math.Abs(n.X - a.Middle.X) < 75 && Math.Abs(n.Z - a.Middle.Z) < 75)).Select(a => a.Name)), "");
         check("no food lowers a gleeful mood if Premium is there", PastureRules.BestFor(4, _ => 1)?.Name, "Premium Greenfeed");
         check("Sweetfeed is never right for a chipper animal", PastureRules.BestFor(3, id => id == 37612 ? 9 : 0), null);
 
@@ -101,9 +106,15 @@ internal static class PastureChecks
         check("with an animal that is always there", egg.Animals.Where(a => a.Urgent > 0).All(a => a.Animal.Always), true);
         check("20 of the same bird are too many", full!.Animals.Sum(a => a.Extra) >= 8 && full.WeekThen > full.WeekNow, true);
         check("a swap keeps the number of animals", full.Animals.Sum(a => a.Extra), full.ToCatch);
+        check("every animal is rated once", (plan.Ratings.Count, plan.Ratings.Select(r => r.Animal.Row).Distinct().Count()), (43, 43));
+        check("the ones to catch lead the list", plan.Ratings.TakeWhile(r => r.Use is AnimalUse.Needed or AnimalUse.Best).Select(r => r.Animal.Row).Order().SequenceEqual(plan.Animals.Where(a => a.Catch > 0).Select(a => a.Animal.Row).Order()), true);
+        check("closed ones are the cave and too high ranks", plan.Ratings.Where(r => r.Use == AnimalUse.Closed).All(r => r.Animal.Cave) && small!.Ratings.Where(r => r.Use == AnimalUse.Closed).All(r => r.Animal.Cave || r.Animal.Rank > 5), true);
+        check("waiting crafts make an animal needed", egg.Ratings[0] is { Use: AnimalUse.Needed, Animal.Leaving: "Sanctuary Egg" }, true);
+        check("an equally good stand-in is named", plan.Ratings.Where(r => r.Use == AnimalUse.Good).All(r => r.Instead != null && r.Score >= 90), true);
         check("a small pasture at rank 5 only gets small animals", (small!.Slots, small.ToCatch, small.Animals.All(a => a.Animal.Size == "S")), (10, 10, true));
         foreach (var a in plan.Animals)
             Console.WriteLine($"       {a.Have} + {a.Catch} {a.Animal.Name}: {a.Animal.Leaving}, {a.Animal.Bonus}, {a.Animal.When}");
+        Console.WriteLine("       " + string.Join(", ", plan.Ratings.Select(r => $"{r.Animal.Name} {r.Use} {r.Score}")));
         Console.WriteLine($"       {plan.WeekNow} -> {plan.WeekThen}; " + string.Join(", ", plan.Feeds.Select(f => $"{f.Feed.Name} {f.Week}")));
     }
 }

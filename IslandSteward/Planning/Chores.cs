@@ -17,14 +17,11 @@ public static class Chores
 {
     public const int StackSize = 999, FullWater = 3, CowriesPerDay = 50;
 
-    /// <summary>Growth 1 to 3 are sprout, seedling and blossom. It is not proven yet whether 3 or 4 is the ripe one.</summary>
-    public const int Blossom = 3;
-
     /// <summary>Button text of the crops card when plants should be replaced, which is a job of its own.</summary>
     public const string FixCrops = "Fix crops";
 
-    public static List<Chore> Today(IslandSnapshot s, Plan plan, AgendaPlan? agenda, int granaryDays) =>
-        [Animals(s), Crops(s, agenda), Buildings(s, plan), Granaries(s, granaryDays)];
+    public static List<Chore> Today(IslandSnapshot s, Plan plan, AgendaPlan? agenda, int granaryDays, DateTime utcNow) =>
+        [Animals(s), Crops(s, agenda, utcNow), Buildings(s, plan), Granaries(s, granaryDays)];
 
     /// <summary>Item and the stock to gather it up to.</summary>
     public static Dictionary<string, int> MissingToGather(AgendaPlan? plan) =>
@@ -58,10 +55,26 @@ public static class Chores
     public static string? CropsWait(IslandSnapshot s, DateTime utcNow)
     {
         var mine = Enumerable.Range(0, s.Crops.Count).Where(i => !s.Crops[i].Cared).ToList();
-        if (mine.Count == 0 || mine.Any(i => s.Crops[i].Type == 0 || s.Crops[i].Growth >= Blossom || s.Crops[i].Water < FullWater))
+        if (mine.Count == 0 || mine.Any(i => s.Crops[i].Type == 0 || CropClock.IsRipe(s, i, utcNow) || s.Crops[i].Water < FullWater))
             return null;
-        var ripe = mine.Min(i => CropClock.RipeAt(s, i, utcNow)).ToLocalTime();
-        return $"Nothing to do on the cropland until the next harvest: {Count(mine.Count, "plot is", "plots are")} growing. The first is ripe by {ripe.ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))}.";
+        var stages = string.Join(", ", mine.GroupBy(i => s.Crops[i].Growth).OrderByDescending(g => g.Key).Select(g => $"{g.Count()} {CropClock.Stage(g.Key)}"));
+        return $"Nothing to do on the cropland until the next harvest: {Count(mine.Count, "plot is", "plots are")} growing ({stages}), all watered. The first is ripe by {When(mine.Min(i => CropClock.RipeAt(s, i, utcNow)))}.";
+    }
+
+    private static string When(DateTime utc) => utc.ToLocalTime().ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
+
+    /// <summary>The plots with the same plant in the same state, as one line: how far it is, whether it has water, and when it is ripe.</summary>
+    public static List<(int Row, int Plots, string State)> Cropland(IslandSnapshot s, DateTime utcNow) =>
+        [.. Enumerable.Range(0, s.Crops.Count).Where(i => s.Crops[i].Type != 0).GroupBy(i => (s.Crops[i].Type, State: State(s, i, utcNow))).Select(g => (g.Key.Type, g.Count(), g.Key.State))];
+
+    private static string State(IslandSnapshot s, int plot, DateTime utcNow)
+    {
+        var c = s.Crops[plot];
+        if (c.Cared)
+            return CropClock.Stage(c.Growth) + (c.CareHalted ? ", care halted" : ", tended by the gardener") + (c.Yield > 0 ? $", {c.Yield} to collect" : string.Empty);
+        if (CropClock.IsRipe(s, plot, utcNow))
+            return c.Growth >= CropClock.Ripe ? "Ripe, ready to harvest" : "Blossom, should be ripe now";
+        return CropClock.Stage(c.Growth) + (c.Water >= FullWater ? ", watered" : $", needs water ({c.Water} of {FullWater})") + $", ripe by {When(CropClock.RipeAt(s, plot, utcNow))}";
     }
 
     public static string Place(WildAnimal animal) => FormattableString.Invariant($"{animal.MapX:0.#}, {animal.MapY:0.#}");
@@ -90,18 +103,20 @@ public static class Chores
             : new(ChoreKind.Animals, 0, "All happy", toCollect, "Check on them");
     }
 
-    private static Chore Crops(IslandSnapshot s, AgendaPlan? agenda)
+    private static Chore Crops(IslandSnapshot s, AgendaPlan? agenda, DateTime utcNow)
     {
         var mine = s.Crops.Where(c => !c.Cared).ToList();
         var empty = mine.Count(c => c.Type == 0);
-        var ripe = mine.Count(c => c.Type != 0 && c.Growth >= Blossom);
+        var ready = Enumerable.Range(0, s.Crops.Count).Where(i => !s.Crops[i].Cared && CropClock.IsRipe(s, i, utcNow)).ToList();
+        var ripe = ready.Count;
+        var sure = ready.All(i => s.Crops[i].Growth >= CropClock.Ripe);
         var dry = mine.Count(c => c.Type != 0 && c.Water < FullWater);
         var fixes = agenda?.Fixes ?? [];
         var tasks = new[] { empty, ripe, dry, fixes.Count }.Count(n => n > 0);
         if (s.Crops.Count == 0)
             return new(ChoreKind.Crops, 0, "No cropland yet", "Build it first", "Check crops");
         if (ripe > 0)
-            return new(ChoreKind.Crops, tasks, ripe == 1 ? "1 may be ripe" : $"{ripe} may be ripe", empty > 0 ? $"{Count(empty, "plot", "plots")} empty" : "Then plants again", "Harvest and plant");
+            return new(ChoreKind.Crops, tasks, sure ? $"{ripe} ripe" : $"{ripe} should be ripe", empty > 0 ? $"{Count(empty, "plot", "plots")} empty" : "Then plants again", "Harvest and plant");
         if (empty > 0)
         {
             var seeds = agenda?.Plant.Select(p => Planner.Short(p.Crop.Crop)).Distinct().ToList() ?? [];
@@ -111,8 +126,9 @@ public static class Chores
 
         if (fixes.Count > 0)
             return new(ChoreKind.Crops, tasks, $"{Count(fixes.Count, "plot", "plots")} to replace", string.Join(", ", fixes.Select(f => $"{Planner.Short(f.New.Crop)} for {Planner.Short(f.Old.Crop)}").Distinct()), FixCrops);
-        return dry > 0 ? new(ChoreKind.Crops, tasks, $"{Count(dry, "plot", "plots")} dry", "Nothing is ripe yet", "Water")
-            : new(ChoreKind.Crops, 0, "All growing", "Nothing to do yet", "Check crops");
+        var first = Enumerable.Range(0, s.Crops.Count).Where(i => !s.Crops[i].Cared).Select(i => CropClock.RipeAt(s, i, utcNow)).DefaultIfEmpty(utcNow).Min();
+        return dry > 0 ? new(ChoreKind.Crops, tasks, $"{Count(dry, "needs", "need")} water", "Nothing is ripe yet", "Water")
+            : new(ChoreKind.Crops, 0, "All watered", first > utcNow ? $"Ripe by {first.ToLocalTime().ToString("ddd, HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))}" : "Nothing to do yet", "Check crops");
     }
 
     private static Chore Buildings(IslandSnapshot s, Plan plan)

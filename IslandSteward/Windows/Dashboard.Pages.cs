@@ -371,11 +371,8 @@ public sealed partial class Dashboard
             using var table = ImRaii.Table("crops", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
             if (!table)
                 return;
-            foreach (var group in s.Crops.Where(c => c.Type != 0).GroupBy(c => c))
-            {
-                var c = group.Key;
-                Line($"{group.Count()} x {host.Data.Crops.GetValueOrDefault(c.Type, "Unknown")}", $"Growth stage {c.Growth}, " + (c.Water >= Chores.FullWater ? "watered" : "needs water") + Care(c.Cared, c.CareHalted, c.Yield));
-            }
+            foreach (var (row, plots, state) in Chores.Cropland(s, DateTime.UtcNow))
+                Line($"{plots} x {host.Data.Crops.GetValueOrDefault(row, "Unknown")}", state);
 
             if (s.Crops.Any(c => c.Type == 0))
                 Line($"{s.Crops.Count(c => c.Type == 0)} empty plots", "Ready to plant");

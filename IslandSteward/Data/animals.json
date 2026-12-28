@@ -1,6 +1,7 @@
 [
  {
   "Row": 1,
+  "Base": 14906,
   "Name": "Lost Lamb",
   "Size": "S",
   "Leaving": "Sanctuary Fleece",
@@ -13,6 +14,7 @@
  },
  {
   "Row": 2,
+  "Base": 14907,
   "Name": "Ornery Karakul",
   "Size": "S",
   "Leaving": "Sanctuary Milk",
@@ -25,6 +27,7 @@
  },
  {
   "Row": 3,
+  "Base": 14908,
   "Name": "Ground Squirrel",
   "Size": "S",
   "Leaving": "Sanctuary Claw",
@@ -37,6 +40,7 @@
  },
  {
   "Row": 4,
+  "Base": 14909,
   "Name": "Star Marmot",
   "Size": "S",
   "Leaving": "Sanctuary Fur",
@@ -49,6 +53,7 @@
  },
  {
   "Row": 5,
+  "Base": 14910,
   "Name": "Apkallu",
   "Size": "S",
   "Leaving": "Sanctuary Fleece",
@@ -61,6 +66,7 @@
  },
  {
   "Row": 6,
+  "Base": 14911,
   "Name": "Apkallu of Paradise",
   "Size": "S",
   "Leaving": "Sanctuary Egg",
@@ -73,6 +79,7 @@
  },
  {
   "Row": 7,
+  "Base": 14912,
   "Name": "Opo-opo",
   "Size": "S",
   "Leaving": "Sanctuary Claw",
@@ -85,6 +92,7 @@
  },
  {
   "Row": 8,
+  "Base": 14913,
   "Name": "Lemur",
   "Size": "S",
   "Leaving": "Sanctuary Fur",
@@ -97,6 +105,7 @@
  },
  {
   "Row": 9,
+  "Base": 14914,
   "Name": "Coblyn",
   "Size": "S",
   "Leaving": "Sanctuary Fang",
@@ -109,6 +118,7 @@
  },
  {
   "Row": 10,
+  "Base": 14915,
   "Name": "Yellow Coblyn",
   "Size": "S",
   "Leaving": "Sanctuary Carapace",
@@ -121,6 +131,7 @@
  },
  {
   "Row": 11,
+  "Base": 14916,
   "Name": "Wild Dodo",
   "Size": "M",
   "Leaving": "Sanctuary Egg",
@@ -133,6 +144,7 @@
  },
  {
   "Row": 12,
+  "Base": 14917,
   "Name": "Dodo of Paradise",
   "Size": "M",
   "Leaving": "Sanctuary Feather",
@@ -145,6 +157,7 @@
  },
  {
   "Row": 13,
+  "Base": 14918,
   "Name": "Island Doe",
   "Size": "M",
   "Leaving": "Sanctuary Fur",
@@ -157,6 +170,7 @@
  },
  {
   "Row": 14,
+  "Base": 14919,
   "Name": "Stag",
   "Size": "M",
   "Leaving": "Sanctuary Fur",
@@ -169,6 +183,7 @@
  },
  {
   "Row": 15,
+  "Base": 14920,
   "Name": "Chocobo",
   "Size": "M",
   "Leaving": "Sanctuary Fur",
@@ -181,6 +196,7 @@
  },
  {
   "Row": 16,
+  "Base": 14921,
   "Name": "Black Chocobo",
   "Size": "M",
   "Leaving": "Sanctuary Feather",
@@ -193,6 +209,7 @@
  },
  {
   "Row": 17,
+  "Base": 14922,
   "Name": "Glyptodon Pup",
   "Size": "M",
   "Leaving": "Sanctuary Carapace",
@@ -205,6 +222,7 @@
  },
  {
   "Row": 18,
+  "Base": 14923,
   "Name": "Glyptodon",
   "Size": "M",
   "Leaving": "Sanctuary Claw",
@@ -217,6 +235,7 @@
  },
  {
   "Row": 19,
+  "Base": 14924,
   "Name": "Aurochs",
   "Size": "L",
   "Leaving": "Sanctuary Milk",
@@ -229,6 +248,7 @@
  },
  {
   "Row": 20,
+  "Base": 14925,
   "Name": "Grand Buffalo",
   "Size": "L",
   "Leaving": "Sanctuary Horn",
@@ -241,6 +261,7 @@
  },
  {
   "Row": 21,
+  "Base": 14926,
   "Name": "Island Nanny",
   "Size": "L",
   "Leaving": "Sanctuary Milk",
@@ -253,6 +274,7 @@
  },
  {
   "Row": 22,
+  "Base": 14927,
   "Name": "Island Billy",
   "Size": "L",
   "Leaving": "Sanctuary Horn",
@@ -265,6 +287,7 @@
  },
  {
   "Row": 23,
+  "Base": 14928,
   "Name": "Blue Back",
   "Size": "L",
   "Leaving": "Sanctuary Egg",
@@ -277,6 +300,7 @@
  },
  {
   "Row": 24,
+  "Base": 14929,
   "Name": "Gold Back",
   "Size": "L",
   "Leaving": "Sanctuary Feather",
@@ -289,6 +313,7 @@
  },
  {
   "Row": 25,
+  "Base": 14930,
   "Name": "Twinklefleece",
   "Size": "S",
   "Leaving": "Sanctuary Fleece",
@@ -301,6 +326,7 @@
  },
  {
   "Row": 26,
+  "Base": 14931,
   "Name": "Beachcomb",
   "Size": "S",
   "Leaving": "Sanctuary Carapace",
@@ -313,6 +339,7 @@
  },
  {
   "Row": 27,
+  "Base": 14932,
   "Name": "Paissa",
   "Size": "M",
   "Leaving": "Sanctuary Claw",
@@ -325,6 +352,7 @@
  },
  {
   "Row": 28,
+  "Base": 14933,
   "Name": "Alligator",
   "Size": "L",
   "Leaving": "Sanctuary Claw",
@@ -337,6 +365,7 @@
  },
  {
   "Row": 29,
+  "Base": 14934,
   "Name": "Goobbue",
   "Size": "L",
   "Leaving": "Sanctuary Fang",
@@ -349,6 +378,7 @@
  },
  {
   "Row": 30,
+  "Base": 14935,
   "Name": "Griffin",
   "Size": "L",
   "Leaving": "Sanctuary Feather",
@@ -361,6 +391,7 @@
  },
  {
   "Row": 31,
+  "Base": 16068,
   "Name": "Tiger of Paradise",
   "Size": "M",
   "Leaving": "Sanctuary Fang",
@@ -373,6 +404,7 @@
  },
  {
   "Row": 32,
+  "Base": 16069,
   "Name": "Morbol Seedling",
   "Size": "S",
   "Leaving": "Sanctuary Carapace",
@@ -385,6 +417,7 @@
  },
  {
   "Row": 33,
+  "Base": 14936,
   "Name": "Quartz Spriggan",
   "Size": "S",
   "Leaving": "Sanctuary Fang",
@@ -397,6 +430,7 @@
  },
  {
   "Row": 34,
+  "Base": 14937,
   "Name": "Amethyst Spriggan",
   "Size": "S",
   "Leaving": "Sanctuary Fur",
@@ -409,6 +443,7 @@
  },
  {
   "Row": 35,
+  "Base": 14938,
   "Name": "Wild Boar",
   "Size": "L",
   "Leaving": "Sanctuary Fang",
@@ -421,6 +456,7 @@
  },
  {
   "Row": 36,
+  "Base": 14939,
   "Name": "Boar of Paradise",
   "Size": "L",
   "Leaving": "Sanctuary Horn",
@@ -433,6 +469,7 @@
  },
  {
   "Row": 37,
+  "Base": 14940,
   "Name": "Weird Spriggan",
   "Size": "L",
   "Leaving": "Sanctuary Fang",
@@ -445,6 +482,7 @@
  },
  {
   "Row": 38,
+  "Base": 16340,
   "Name": "Funguar",
   "Size": "S",
   "Leaving": "Sanctuary Fleece",
@@ -457,6 +495,7 @@
  },
  {
   "Row": 39,
+  "Base": 16341,
   "Name": "Alkonost",
   "Size": "M",
   "Leaving": "Sanctuary Feather",
@@ -469,6 +508,7 @@
  },
  {
   "Row": 40,
+  "Base": 16628,
   "Name": "Morbol",
   "Size": "L",
   "Leaving": "Sanctuary Fang",
@@ -481,6 +521,7 @@
  },
  {
   "Row": 41,
+  "Base": 16629,
   "Name": "Adamantoise",
   "Size": "L",
   "Leaving": "Sanctuary Carapace",
@@ -493,6 +534,7 @@
  },
  {
   "Row": 42,
+  "Base": 16630,
   "Name": "Pteranodon",
   "Size": "L",
   "Leaving": "Sanctuary Claw",
@@ -505,6 +547,7 @@
  },
  {
   "Row": 43,
+  "Base": 16631,
   "Name": "Grand Doblyn",
   "Size": "L",
   "Leaving": "Sanctuary Fang",

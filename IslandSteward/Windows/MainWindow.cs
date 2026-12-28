@@ -61,6 +61,12 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
 
     public PasturePlan? Pasture => this.plugin.Tracker.Pasture;
 
+    public DateTime? PastureAt => this.plugin.Tracker.PastureAt;
+
+    public bool Analyzing => this.plugin.Tracker.Analyzing;
+
+    public void AnalyzeAnimals() => this.plugin.Tracker.AnalyzeAnimals();
+
     public bool ForecastWorks => this.plugin.Tracker.ForecastWorks;
 
     public IslandData Data => this.plugin.Tracker.Data;
@@ -132,6 +138,7 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
             JobKind.Gather => ("Gathering what is missing", jobs.GatherMissing),
             JobKind.FarmExp => ("Farming EXP", jobs.FarmExp),
             JobKind.FarmItems => ("Farming items", jobs.FarmItems),
+            JobKind.Catch => ("Catching animals", jobs.CatchAnimals),
             JobKind.Quest => ("Doing an island quest", jobs.DoQuest),
             _ => ("Filling the workshop agenda", jobs.FillAgenda),
         };

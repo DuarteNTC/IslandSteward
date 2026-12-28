@@ -281,7 +281,7 @@ Check("not in paid care", FeedingRules.ShouldFeed(0, 0, true), false);
     Check("an hour before the last moment it is too late", supplier.Update(supplied, island, goals, supplied.Fixes[0].SowBy.AddMinutes(-30)).Fixes.Count, 0);
     Check("nothing is dug up for crafts that are only planned", supplier.Update(supplied, island with { Week = island.Week with { Agenda = [] } }, goals, now).Fixes.Count, 0);
     Check("nothing is dug up without a seed or a way to get one", supplier.Update(supplied, island with { Rank = 1, Stock = island.Stock.Where(x => data.Item("Island Popoto Set").Id != x.Key).ToDictionary() }, goals, now).Fixes.Count, 0);
-    Check("the crops card offers it", Chores.Today(island, goals, supplied, 7).First(x => x.Kind == ChoreKind.Crops).Action, Chores.FixCrops);
+    Check("the crops card offers it", Chores.Today(island, goals, supplied, 7, now).First(x => x.Kind == ChoreKind.Crops).Action, Chores.FixCrops);
 
     // Any cropland: digging up must help the new crop, and must never take anything from another craft.
     var random = new Random(5);
@@ -334,7 +334,7 @@ Check("not in paid care", FeedingRules.ShouldFeed(0, 0, true), false);
     var full = supplier.Update(supplied, island with { Week = island.Week with { Agenda = [] } }, goals, now);
     Console.WriteLine("  " + string.Join("\n  ", full.Supply.Where(l => l.State == SupplyState.Later).Select(l => l.Text)));
     Check("a crop for later says there is nothing to do yet", full.Supply.Where(l => l is { State: SupplyState.Later, Source: SourceKind.Crop }).All(l => l.Text.StartsWith("Nothing to do yet")), true);
-    Check("the cropland tells when to come back", Chores.CropsWait(island, now)!.StartsWith("Nothing to do on the cropland until the next harvest: 20 plots are growing. The first is ripe by Mon 28 Dec"), true);
+    Check("the cropland tells when to come back", Chores.CropsWait(island, now) is { } waits && waits.StartsWith("Nothing to do on the cropland until the next harvest: 20 plots are growing (") && waits.Contains("all watered. The first is ripe by Mon 28 Dec"), true);
     Check("but not with a dry plot", Chores.CropsWait(island with { Crops = [island.Crops[0] with { Water = 1 }, .. island.Crops.Skip(1)] }, now), null);
     Check("nor with an empty one", Chores.CropsWait(island with { Crops = [new(0, 0, 3, 0, false, false), .. island.Crops.Skip(1)] }, now), null);
     var early = supplier.Update(supplied, island with { Crops = [new(0, 0, 3, 0, false, false), .. island.Crops.Skip(1)], Sown = [new(0, 0, now), .. island.Sown.Skip(1)] }, goals, now);
@@ -357,6 +357,15 @@ Check("not in paid care", FeedingRules.ShouldFeed(0, 0, true), false);
 
     var carried = CropClock.Carry([new(9, 1, ripe), new(9, 3, ripe), new(9, 1, ripe)], [new(9, 2, 3, 0, false, false), new(9, 1, 3, 0, false, false), new(0, 0, 0, 0, false, false)], now);
     Check("a plot keeps its time while it grows, and starts again when replanted", string.Join(",", carried.Select(p => p.At == ripe)), "True,False,False");
+    // What the user's island showed on 2026-12-27: blossoms of a day that cannot be harvested yet.
+    var bloom = island with { Crops = [new(9, 3, 3, 0, false, false), new(1, 2, 2, 0, false, false)], Sown = [new(9, 3, now.AddHours(-26)), new(1, 2, now.AddHours(-20))] };
+    Check("a blossom of 26 hours is not ripe", CropClock.IsRipe(bloom, 0, now), false);
+    Check("the card asks for water, not for a harvest", Chores.Today(bloom, goals, null, 7, now)[1].Headline, "1 needs water");
+    Check("after 48 hours it should be ripe", Chores.Today(bloom, goals, null, 7, now.AddHours(22.1))[1].Headline, "1 should be ripe");
+    var grown = bloom with { Crops = [new(9, 4, 3, 0, false, false), new(1, 2, 3, 0, false, false)] };
+    Check("stage 4 is ripe at once", (Chores.Today(grown, goals, null, 7, now)[1].Headline, CropClock.RipeAt(grown, 0, now)), ("1 ripe", now));
+    Check("the state of each plot", string.Join(" / ", Chores.Cropland(bloom, now).Select(x => x.State.Split(", ripe by")[0])), "Blossom, watered / Seedling, needs water (2 of 3)");
+    Check("growing is noticed", CropClock.Grown(bloom.Sown, grown.Crops).Single().Growth, 4);
     Check("an unloaded cropland forgets nothing", CropClock.Carry(carried, [], now).Count, 3);
 }
 
@@ -538,7 +547,7 @@ Console.WriteLine("  " + string.Join("\n  ", Chores.ToDo(firstPlan)));
 }
 
 // The cards on the Today page.
-Chore Card(ChoreKind kind, IslandSnapshot island, int days = 7) => Chores.Today(island, planner.Build(island), null, days).First(c => c.Kind == kind);
+Chore Card(ChoreKind kind, IslandSnapshot island, int days = 7) => Chores.Today(island, planner.Build(island), null, days, DateTime.UtcNow).First(c => c.Kind == kind);
 var tended = rank13 with
 {
     Animals = [new(9, 30, 2, false, false, false)], Crops = [new(1, 1, 3, 0, false, false)],
@@ -549,7 +558,7 @@ Check("a watered sprout is no task", Card(ChoreKind.Crops, tended).Tasks, 0);
 Check("granaries that are out are no task", Card(ChoreKind.Granaries, tended), new Chore(ChoreKind.Granaries, 0, "Out for 7 days", "Paid for the whole time", "Extend"));
 var neglected = tended with
 {
-    Animals = [new(9, 0, 0, true, false, false), new(9, 0, 0, true, true, false)], Crops = [new(0, 0, 3, 0, false, false), new(1, 3, 1, 0, false, false), new(0, 0, 0, 0, true, false)],
+    Animals = [new(9, 0, 0, true, false, false), new(9, 0, 0, true, true, false)], Crops = [new(0, 0, 3, 0, false, false), new(1, 4, 1, 0, false, false), new(0, 0, 0, 0, true, false)],
     GranaryRuns = [new(1, 2, 0), new(0, 0, 0)],
 };
 Check("hungry and with leavings are two tasks, paid care is left out", Card(ChoreKind.Animals, neglected), new Chore(ChoreKind.Animals, 2, "1 is hungry", "1 leaving to collect", "Take care of them"));

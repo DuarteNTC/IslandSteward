@@ -6,7 +6,7 @@ using IslandSteward.Planning;
 
 namespace IslandSteward.Windows;
 
-public enum JobKind { Everything, Animals, Crops, Buildings, Granaries, Gather, Agenda, FarmExp, FarmItems, FixCrops, Quest }
+public enum JobKind { Everything, Animals, Crops, Buildings, Granaries, Gather, Agenda, FarmExp, FarmItems, FixCrops, Quest, Catch }
 
 /// <summary>All the dashboard knows about the plugin. It uses no game or plugin services, so tools/Preview can draw it without the game.</summary>
 public interface IDashboardHost
@@ -19,6 +19,14 @@ public interface IDashboardHost
 
     /// <summary>Null until it is worked out, and without a pasture.</summary>
     PasturePlan? Pasture { get; }
+
+    /// <summary>When the animals were compared last, in UTC.</summary>
+    System.DateTime? PastureAt { get; }
+
+    bool Analyzing { get; }
+
+    /// <summary>Reads the island again and compares all animals.</summary>
+    void AnalyzeAnimals();
 
     /// <summary>False if the calculated weather turned out to be wrong.</summary>
     bool ForecastWorks { get; }

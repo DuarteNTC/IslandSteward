@@ -38,7 +38,7 @@ public sealed partial class Dashboard(IDashboardHost host)
             return;
         }
 
-        this.chores = Chores.Today(this.Snapshot, this.Plan, host.Agenda, host.GranaryDays);
+        this.chores = Chores.Today(this.Snapshot, this.Plan, host.Agenda, host.GranaryDays, DateTime.UtcNow);
         var narrow = ImGui.GetContentRegionAvail().X < NarrowWindow * Ui.Scale;
         using (ImRaii.PushColor(ImGuiCol.ChildBg, Ui.Side))
         using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 0))
@@ -258,6 +258,8 @@ public sealed partial class Dashboard(IDashboardHost host)
                 return "Goes to everyone the quest needs, reads on, gives the first answer when asked, and completes it. You can watch the scenes or skip them with Esc.\n\nIf a step does not work, it stops and tells you which one. Do that step yourself and press the button again.";
             case JobKind.Animals:
                 return "Collects what your animals dropped, then feeds the hungry ones. Greenfeed that you have goes to the animals in the best mood, the others get Sweetfeed. It makes more Sweetfeed from apples if there is not enough.";
+            case JobKind.Catch:
+                return "Goes where the recommended animals live, makes the nets and other restraints, catches the animals and feeds them. It takes only animals that are there right now, and only materials that your planned crafts and buildings do not need.\n\nIt stops when the pasture is full, and never releases an animal.";
             case JobKind.Crops:
                 return "Harvests what is ripe, sows what the workshops need and waters what is dry. Missing seeds are bought for 2 cowries each, after asking you, or gathered.";
             case JobKind.FixCrops:

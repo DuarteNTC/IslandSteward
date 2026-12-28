@@ -1,3 +1,4 @@
+using System;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
@@ -105,6 +106,22 @@ public sealed class ConfigWindow : Window
             this.configuration.AskBeforePlants = askPlants;
             this.configuration.Save();
         }
+
+        var tries = this.configuration.CatchTries;
+        ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderInt("Tries for each animal to catch", ref tries, 5, 30))
+            this.configuration.CatchTries = Math.Clamp(tries, 5, 30);
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            this.configuration.Save();
+        Ui.Tooltip("Each try uses up one restraint. Average-sized animals break free about four times out of five.");
+        var flawless = this.configuration.MakeFlawless;
+        if (ImGui.Checkbox("Make a Flawless restraint when an animal keeps breaking free (rank 20)", ref flawless))
+        {
+            this.configuration.MakeFlawless = flawless;
+            this.configuration.Save();
+        }
+
+        Ui.Tooltip("After 5 failures. It always catches, but costs 25 each of five materials, some of them rare.\nOne you already have is used either way.");
 
         if (ImGui.Button("Make the walk map again"))
         {

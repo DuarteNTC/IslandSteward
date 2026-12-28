@@ -14,7 +14,7 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
 {
     private const float SecondsToMount = 4;
     private const float WorthFlying = 40; // taking off and landing takes about as long as this many yalms on the ground
-    private const int AirSearchMs = 4000, WaitAfterFailedTakeOffMs = 600000;
+    private const int WaitAfterFailedTakeOffMs = 600000;
     private static readonly Vector3 Base = new(-268, 40, 226);
     private readonly List<(Vector3 Goal, Vector3 From)> notByAir = [];
     private long noTakeOffBefore;
@@ -126,18 +126,25 @@ public sealed class Mover(Navmesh navmesh, Runner runner, Configuration config, 
         return (null, false);
     }
 
+    /// <summary>
+    /// How long a search through the air may take. On the user's island one over 487 yalms took 1.3 seconds, over 633 yalms 4.6 and over 1268 yalms 11.6.
+    /// It is still much quicker than riding that far on the ground.
+    /// </summary>
+    private static int AirSearchTime(float distance) => (int)Math.Clamp(4000 + ((distance - 400) * 14), 4000, 20000);
+
     private async Task<List<Vector3>?> FindInAir(Vector3 goal, CancellationToken token)
     {
         var start = GameActions.Position;
         List<Vector3> path = [];
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(AirSearchMs);
+        limit.CancelAfter(AirSearchTime(Vector3.Distance(start, goal)));
         try
         {
             path = await navmesh.FindInAir(start, goal, limit.Token);
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        catch (Exception ex) when (!token.IsCancellationRequested && ex.GetBaseException() is OperationCanceledException)
         {
+            // vnavmesh can wrap the cancellation in an AggregateException.
             // Goals under a roof or in the cave: the search would go through the whole sky.
         }
 

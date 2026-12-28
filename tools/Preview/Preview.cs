@@ -17,6 +17,9 @@ internal sealed class Host : IDashboardHost
     public Plan? Plan { get; set; }
     public AgendaPlan? Agenda { get; set; }
     public PasturePlan? Pasture { get; set; }
+    public DateTime? PastureAt { get; set; } = DateTime.UtcNow;
+    public bool Analyzing { get; set; }
+    public void AnalyzeAnimals() => Analyzing = true;
     public bool ForecastWorks { get; set; } = true;
     public IslandData Data { get; } = IslandData.Load();
     public WorkshopData Workshops { get; } = WorkshopData.Load();

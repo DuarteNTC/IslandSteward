@@ -26,7 +26,7 @@ public sealed partial class Jobs
     /// <summary>From here every animal is close enough to be seen.</summary>
     private static readonly Vector3 PastureMiddle = new(-335, 49.5f, 145);
 
-    private const int SweetfeedRecipe = 61, ApplesPerCraft = 3, SeedPrice = 2, FullWater = Chores.FullWater, Blossom = Chores.Blossom;
+    private const int SweetfeedRecipe = 61, ApplesPerCraft = 3, SeedPrice = 2, FullWater = Chores.FullWater;
 
     /// <summary>
     /// Everything the plugin can do on the island. It first decides what the workshops will make. The recipes of those crafts then say
@@ -138,8 +138,7 @@ public sealed partial class Jobs
                 throw new JobException("The game has not loaded the cropland.");
         }
 
-        await this.Harvest(token);
-        string? problem = null;
+        var problem = await this.Harvest(token);
 
         // The plan was made before the harvest, so ask for one that knows the empty plots.
         tracker.ReadNow();
@@ -152,7 +151,7 @@ public sealed partial class Jobs
 
         if (replace)
         {
-            problem = await this.ReplacePlants(tell, token);
+            problem = Join(problem, await this.ReplacePlants(tell, token));
             tracker.ReadNow();
         }
 
@@ -211,7 +210,7 @@ public sealed partial class Jobs
 
             // Only if the same plant is still there, and it has not become ripe in the meantime.
             var plot = GameActions.Plots()[fix.Plot];
-            if (plot.Seed != fix.Old.Row || plot.Growth >= Blossom)
+            if (plot.Seed != fix.Old.Row || plot.Growth >= CropClock.Ripe)
                 continue;
             if (!await this.RemovePlant(plot, token))
             {
@@ -327,6 +326,7 @@ public sealed partial class Jobs
             {
                 failed.Add($"{goal.Name}: {ex.Message}");
                 await Runner.Wait(500, token);
+                await Runner.Until(() => !GameActions.Busy, 8000, token); // so the next sign can be reached
             }
         }
     }
@@ -349,29 +349,40 @@ public sealed partial class Jobs
         await Runner.Until(() => !GameActions.Busy, 5000, token);
     }
 
-    private async Task Harvest(CancellationToken token)
+    /// <summary>Harvests every ripe plot and looks again whether one was left. Returns what went wrong, so that sowing and watering still happen.</summary>
+    private async Task<string?> Harvest(CancellationToken token)
     {
-        // Growth 1 to 3 are sprout, seedling and blossom. It is not proven yet whether 3 or 4 is the ripe one, so 3 is tried once.
-        var ripe = GameActions.Plots().Where(p => p.Seed != 0 && !p.Cared && p.Growth >= Blossom).OrderByDescending(p => p.Growth).ToList();
+        tracker.ReadNow();
+        var ripe = Ripe();
         if (ripe.Count == 0)
-            return;
+        {
+            runner.Say("Nothing is ripe yet.");
+            return null;
+        }
 
         await this.SetMode(IslandMode.Gather, token);
         var harvested = 0;
-        var blossomIsRipe = true;
-        foreach (var plot in ripe)
+        for (var round = 0; round < 2 && ripe.Count > 0; round++)
         {
-            if (plot.Growth == Blossom && !blossomIsRipe)
-                continue;
-            if (await this.UseOnPlot(plot, "Harvesting", () => GameActions.Plots()[plot.Slot].Seed == 0, token))
-                harvested++;
-            else if (plot.Growth == Blossom)
-                blossomIsRipe = false;
-            else
-                runner.Say($"Could not harvest plot {plot.Slot + 1}.");
+            foreach (var plot in ripe)
+            {
+                if (await this.UseOnPlot(plot, "Harvesting", () => GameActions.Plots()[plot.Slot].Seed == 0, token))
+                    harvested++;
+                else if (plot.Growth < CropClock.Ripe && harvested == 0)
+                    return "The plants should be ripe by now, but the game does not let them be harvested yet. Were they without water for a while?";
+            }
+
+            tracker.ReadNow();
+            ripe = Ripe();
         }
 
-        runner.Say(harvested > 0 ? $"Harvested {harvested} plots." : "Nothing was ripe yet.");
+        if (harvested > 0)
+            runner.Say($"Harvested {harvested} plots.");
+        return ripe.Count == 0 ? null : "Could not harvest plot " + string.Join(", ", ripe.Select(p => p.Slot + 1)) + ".";
+
+        // The surely ripe ones first.
+        List<GameActions.Plot> Ripe() => [.. GameActions.Plots().Where(p => p.Seed != 0 && !p.Cared && p.Slot < tracker.Snapshot!.Crops.Count
+            && CropClock.IsRipe(tracker.Snapshot, p.Slot, DateTime.UtcNow)).OrderByDescending(p => p.Growth)];
     }
 
     /// <summary>Sows what it can. Returns what went wrong with buying seeds, so that watering still happens.</summary>
@@ -639,17 +650,24 @@ public sealed partial class Jobs
         }
 
         if (GameActions.ModeItem != item)
-            throw new JobException("Could not choose the seed or feed in the island menu.");
+            throw new JobException("Could not choose the item in the island menu.");
     }
 
-    private async Task CraftSweetfeed(int crafts, CancellationToken token)
+    private Task CraftSweetfeed(int crafts, CancellationToken token) =>
+        this.CraftInLog("Sweetfeed", Sweetfeed, 1, 0, SweetfeedRecipe, 3, Math.Min(crafts, GameActions.Count(Apple) / ApplesPerCraft), token);
+
+    /// <summary>Makes something in the Sanctuary Crafting Log.</summary>
+    /// <param name="tab">1 is feed, 2 is restraints.</param>
+    /// <param name="line">Its place in the list of that tab.</param>
+    /// <param name="recipe">The number the window shows for it, so nothing else is made by mistake.</param>
+    private async Task CraftInLog(string name, uint item, uint tab, uint line, int recipe, int yield, int crafts, CancellationToken token)
     {
-        crafts = Math.Min(crafts, GameActions.Count(Apple) / ApplesPerCraft);
         if (crafts <= 0)
             return;
 
         const string window = "MJIRecipeNoteBook";
-        runner.Show("Making Sweetfeed");
+        const int shownRecipe = 283;
+        runner.Show($"Making {name}");
         await this.GetOffMount(token);
         await Runner.Until(() => !GameActions.Busy, 5000, token);
         if (!GameActions.IsWindowReady(window))
@@ -658,32 +676,34 @@ public sealed partial class Jobs
             throw new JobException("The Sanctuary Crafting Log did not open.");
         await Runner.Wait(400, token);
 
-        // Tab 1 is feed. Value 283 is the selected recipe, 284 how many.
-        GameActions.Callback(window, true, 11, 1u);
-        if (!await Runner.Until(() => GameActions.WindowNumber(window, 283) == SweetfeedRecipe && GameActions.WindowNumber(window, 284) == 1, 3000, token))
-            throw new JobException("Sweetfeed is not selected in the crafting log, so nothing was made.");
+        // The window remembers the line that was chosen last in each tab.
+        GameActions.Callback(window, true, 11, tab);
+        if (!await Runner.Until(() => GameActions.WindowNumber(window, shownRecipe) == recipe, 1000, token))
+            GameActions.Callback(window, true, 12, line);
+        if (!await Runner.Until(() => GameActions.WindowNumber(window, shownRecipe) == recipe, 3000, token))
+            throw new JobException($"{name} is not selected in the crafting log, so nothing was made.");
 
         for (var i = 0; i < crafts; i++)
         {
-            var before = GameActions.Count(Sweetfeed);
+            var before = GameActions.Count(item);
 
             // Making it takes about four seconds. The game ignores the button now and then, so it is pressed again.
             var made = false;
             for (var click = 0; click < 3 && !made; click++)
             {
                 await Runner.Until(() => !GameActions.Busy, 5000, token);
-                if (GameActions.WindowNumber(window, 283) == SweetfeedRecipe && GameActions.WindowNumber(window, 284) == 1)
+                if (GameActions.WindowNumber(window, shownRecipe) == recipe)
                     GameActions.Callback(window, true, 14, 1u);
-                made = await Runner.Until(() => GameActions.Count(Sweetfeed) > before, 6500, token);
+                made = await Runner.Until(() => GameActions.Count(item) > before, 6500, token);
             }
 
             if (!made)
-                throw new JobException("Sweetfeed could not be made.");
+                throw new JobException($"{name} could not be made.");
             await Runner.Until(() => !GameActions.Busy && GameActions.IsWindowReady(window), 4000, token);
             await Runner.Wait(500, token);
         }
 
-        runner.Say($"Made {crafts * 3} Sweetfeed.");
+        runner.Say($"Made {crafts * yield} {name}.");
         GameActions.Callback(window, true, 1);
         await Runner.Until(() => !GameActions.IsWindowReady(window), 3000, token);
     }
@@ -720,17 +740,21 @@ public sealed partial class Jobs
         }
 
         GameActions.Callback("MJIBuilding", true, 3, null);
-        var started = await Runner.Until(
-            () =>
-            {
-                tracker.ReadNow();
-                return kind == GoalKind.Cabin ? tracker.Snapshot!.Cabin >= level : this.Building(kind, slot) is var b && b.Level >= level;
-            },
-            10000, token);
+        var started = await Runner.Until(Started, 10000, token);
+
+        // Someone may still be talking, and the game only shows the new level after that.
+        if (!started && GameActions.Busy)
+            started = await Runner.Until(() => Started() || !GameActions.Busy, 30000, token) && await Runner.Until(Started, 3000, token);
         if (!started)
             throw new JobException("The game did not start the upgrade.");
         runner.Say($"Started: {goal.Name}.");
         await Runner.Until(() => !GameActions.Busy, 8000, token);
+
+        bool Started()
+        {
+            tracker.ReadNow();
+            return kind == GoalKind.Cabin ? tracker.Snapshot!.Cabin >= level : this.Building(kind, slot).Level >= level;
+        }
     }
 
     private static uint Board(Goal goal) => goal.Logboard ?? throw new JobException("Its logboard is not known.");

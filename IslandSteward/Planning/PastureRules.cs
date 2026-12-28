@@ -6,7 +6,7 @@ namespace IslandSteward.Planning;
 /// <summary>What animals bring, and what their food changes. Every animal always drops its common leaving, and sometimes a second one.</summary>
 public static class PastureRules
 {
-    public const int SlotsAtMost = 20, ExpPerAnimal = 50;
+    public const int SlotsAtMost = 20, ExpPerAnimal = 50, WeeksAhead = 6;
 
     private static readonly double[] BonusChance = [0, 0.15, 0.25, 0.5, 0.8];
 

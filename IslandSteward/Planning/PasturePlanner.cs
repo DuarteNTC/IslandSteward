@@ -13,6 +13,13 @@ namespace IslandSteward.Planning;
 /// <param name="Urgent">How many of the ones to catch a planned craft is waiting for.</param>
 public sealed record AnimalChoice(WildAnimal Animal, int Have, int Catch, int Extra, int Urgent);
 
+public enum AnimalUse { Needed, Best, Good, Enough, Closed }
+
+/// <summary>How well an animal suits this island, out of all that exist.</summary>
+/// <param name="Score">100 is as good as a recommended one.</param>
+/// <param name="Instead">The recommended animal it could stand in for.</param>
+public sealed record AnimalRating(WildAnimal Animal, int Have, AnimalUse Use, int Score, WildAnimal? Instead);
+
 /// <param name="Now">What the animals bring on an average day.</param>
 /// <param name="Then">The same with the recommended animals.</param>
 /// <param name="Planned">Used by the crafts of this week and next that have not started.</param>
@@ -26,7 +33,7 @@ public sealed record FeedChoice(PastureRules.Feed Feed, double PerDay, double Pr
 
 /// <param name="WeekNow">Cowries an average later week earns with the animals that are there.</param>
 /// <param name="WeekThen">The same with the recommended ones.</param>
-public sealed record PasturePlan(int Slots, List<AnimalChoice> Animals, List<LeavingLine> Leavings, List<FeedChoice> Feeds, int WeekNow, int WeekThen)
+public sealed record PasturePlan(int Slots, List<AnimalChoice> Animals, List<LeavingLine> Leavings, List<FeedChoice> Feeds, int WeekNow, int WeekThen, List<AnimalRating> Ratings)
 {
     public int Used => this.Animals.Sum(a => a.Have);
 
@@ -37,7 +44,7 @@ public sealed record PasturePlan(int Slots, List<AnimalChoice> Animals, List<Lea
 // every week are known in advance, so it plans those weeks with different pastures and compares.
 public sealed partial class AgendaPlanner
 {
-    private const int WeeksToCompare = 6;
+    private const int WeeksToCompare = PastureRules.WeeksAhead;
 
     /// <summary>The mood that the food the plugin makes itself keeps the animals in.</summary>
     private const int UsualMood = 2;
@@ -50,6 +57,9 @@ public sealed partial class AgendaPlanner
 
     // A swap has to bring this many useful leavings a week more, and the weeks have to earn this much more, before a full pasture gets advice.
     private const double WorthSwapping = 3, WorthReleasing = 1.02;
+
+    // From this score on an animal is called a good replacement for a recommended one.
+    private const int GoodScore = 90;
 
     private string[]? leavingNames;
 
@@ -136,9 +146,31 @@ public sealed partial class AgendaPlanner
             var produce = PastureRules.ProducePerDay(f, then.Sum());
             return new FeedChoice(f, brings.Sum(), produce, (int)(f.Mood == UsualMood ? after : this.Later(c, 2, start, brings, produce, cancel)).Value);
         }).ToList();
-        return new PasturePlan(slots, choices, lines, feeds, (int)before.Value, (int)after.Value);
+        return new PasturePlan(slots, choices, lines, feeds, (int)before.Value, (int)after.Value, Rate());
 
         IEnumerable<(WildAnimal, int)> Pairs(int[] counts) => all.Select((a, i) => (a, counts[i]));
+
+        // Every animal is compared with the recommended ones: how much of their use would be left if it took their place?
+        List<AnimalRating> Rate()
+        {
+            var added = Enumerable.Range(0, all.Count).Where(i => then[i] > have[i]).ToList();
+            var rivals = added.Count > 0 ? added : [.. Enumerable.Range(0, all.Count).Where(i => then[i] > 0)];
+            return [.. Enumerable.Range(0, all.Count).Select(i =>
+            {
+                if (!open.Contains(i))
+                    return new AnimalRating(all[i], have[i], AnimalUse.Closed, 0, null);
+                if (then[i] > have[i])
+                    return new AnimalRating(all[i], have[i], urgent[i] > 0 ? AnimalUse.Needed : AnimalUse.Best, 100, null);
+                var best = rivals.Where(r => r != i).Select(r =>
+                {
+                    var without = (int[])then.Clone();
+                    without[r]--;
+                    return (Rival: r, Part: Gain(without, i) / Math.Max(0.01, Gain(without, r)));
+                }).DefaultIfEmpty((Rival: i, Part: 0)).MaxBy(x => x.Part);
+                var score = (int)Math.Clamp(100 * best.Part, 0, 100);
+                return new AnimalRating(all[i], have[i], score >= GoodScore ? AnimalUse.Good : AnimalUse.Enough, score, score >= GoodScore ? all[best.Rival] : null);
+            }).OrderBy(r => r.Use).ThenByDescending(r => r.Score).ThenBy(r => r.Animal.Row)];
+        }
 
         double[] Usual(int[] counts) => this.Yield(Pairs(counts), _ => PastureRules.Bonus(UsualMood));
 

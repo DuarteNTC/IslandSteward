@@ -46,7 +46,9 @@ The shopping list follows every material of the planned crafts to where it comes
 
 ### Choose the best animals
 
-The **Pasture** page works out which animals suit you best. It plans the workshops of the next weeks with different animals, whose items and prices are known in advance, and tells you which ones to catch, where they live and when they are there next. It also shows what each food changes. If planned crafts are waiting for an item, those animals come first. Catching them is up to you.
+The **Pasture** page works out which animals suit you best. It plans the workshops of the next weeks with different animals, whose items and prices are known in advance, and tells you which ones to catch, where they live and when they are there next. It also shows what each food changes. If planned crafts are waiting for an item, those animals come first.
+
+**Analyze animals** compares all 43 animals for your workshops and sorts them: needed now, best, good, not needed, or not open to you yet. **Catch** then goes to the recommended ones that are there, makes the nets, catches the animals and feeds them. It never releases an animal.
 
 <img src="docs/images/pasture.png" alt="The Pasture page with the animals to catch, their places and times" width="820">
 
@@ -77,7 +79,7 @@ After each run, the **History** page shows every step, what was done, what went 
 
 <img src="docs/images/history.png" alt="The History page with the steps of a Do everything run" width="820">
 
-The **My island** page shows the state of your buildings, animals and crops.
+The **My island** page shows the state of your buildings, animals and crops: how far each plant is, whether it has water, and when it is ripe.
 
 <sub>The pictures are drawn outside the game with data from a real island. In the game, items also have their icons.</sub>
 
@@ -106,13 +108,15 @@ It does not ask about materials: upgrades use them, and feed uses up apples. Hov
 
 ## What works today
 
-Version 0.12.2.0, tested on one island at rank 13.
+Version 0.13.3.0, tested on one island at ranks 13 to 15.
 
 | Part | In the game |
 |---|---|
 | Reading the island, planning and goals | ✅ Works |
 | Collecting leavings and feeding animals | ✅ Works |
 | Choosing animals for the pasture | 🟡 Checked outside the game, not yet confirmed by a full pasture |
+| Catching small and average-sized animals, making nets and restraints | ✅ Works. Average-sized ones often break free, so they can take many tries |
+| Catching large animals, Flawless restraints | 🟡 Built, not yet run in the game |
 | Sowing and watering | ✅ Works |
 | Choosing the crafts and filling the agenda | ✅ Works |
 | Sending the granaries | ✅ Works |
@@ -131,7 +135,7 @@ Version 0.12.2.0, tested on one island at rank 13.
 | Doing island quests | 🧪 Not tried yet |
 | Flying | ✅ Works |
 
-**Planned:** catching, calling and petting animals, crafting island tools, and building new plots and landmarks.
+**Planned:** calling and petting animals, crafting island tools, and building new plots and landmarks.
 
 ## Install
 

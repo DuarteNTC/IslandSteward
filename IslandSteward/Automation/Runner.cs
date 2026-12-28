@@ -98,7 +98,7 @@ public sealed class Runner : IDisposable
                 this.Write("Finished: " + name);
                 done = true;
             }
-            catch (OperationCanceledException)
+            catch (Exception ex) when (ex is OperationCanceledException || (token.IsCancellationRequested && ex.GetBaseException() is OperationCanceledException))
             {
                 report.EndStep(StepState.Stopped);
                 this.Write("Stopped.");

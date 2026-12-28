@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -59,6 +60,12 @@ public sealed class IslandTracker : IDisposable
 
     /// <summary>The best animals for the crafts of the agenda and of later weeks. Comes some seconds after the agenda.</summary>
     public PasturePlan? Pasture { get; private set; }
+
+    /// <summary>When the animals were compared last, in UTC.</summary>
+    public DateTime? PastureAt { get; private set; }
+
+    /// <summary>The player asked for a new comparison, and it is not ready yet.</summary>
+    public bool Analyzing { get; private set; }
 
     /// <summary>False after the game showed other weather than was calculated.</summary>
     public bool ForecastWorks { get; private set; } = true;
@@ -138,6 +145,22 @@ public sealed class IslandTracker : IDisposable
         return result.Task;
     }
 
+    /// <summary>Reads the island again, plans the crafts and compares all animals for them, even if nothing seems to have changed.</summary>
+    public void AnalyzeAnimals()
+    {
+        if (this.Live)
+            this.ReadNow();
+        this.chosenFor = string.Empty;
+        this.Analyzing = true;
+        _ = this.PlanAgendaNow().ContinueWith(
+            t =>
+            {
+                if (!t.IsCompletedSuccessfully || t.Result == null)
+                    this.Analyzing = false;
+            },
+            TaskScheduler.Default);
+    }
+
     /// <summary>Works out the best animals in the background, if something changed that matters for them.</summary>
     private void ChooseAnimals()
     {
@@ -162,8 +185,11 @@ public sealed class IslandTracker : IDisposable
                 var pasture = new AgendaPlanner(this.Data, this.Workshops).BuildPasture(s, plan, agenda, DateTime.UtcNow, source.Token);
                 Plugin.Framework.RunOnTick(() =>
                 {
-                    if (this.choosing == source)
-                        this.Pasture = pasture;
+                    if (this.choosing != source)
+                        return;
+                    this.Pasture = pasture;
+                    this.PastureAt = DateTime.UtcNow;
+                    this.Analyzing = false;
                 });
             }
             catch (OperationCanceledException)
@@ -173,6 +199,7 @@ public sealed class IslandTracker : IDisposable
             catch (Exception ex)
             {
                 Plugin.Log.Error(ex, "Could not choose the animals");
+                this.Analyzing = false;
             }
         }) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "Island Steward pasture" }.Start();
     }
@@ -250,6 +277,8 @@ public sealed class IslandTracker : IDisposable
 
         if (!snapshot.GranariesKnown && this.Snapshot is { GranariesKnown: true } last)
             snapshot = snapshot with { GranariesKnown = true, GranaryRuns = Spending.Carry(last.GranaryRuns, last.TakenAt.ToUniversalTime(), now) };
+        foreach (var (plot, before, growth) in CropClock.Grown(this.Snapshot?.Sown ?? [], snapshot.Crops))
+            Plugin.Log.Information($"Plot {plot + 1}, {this.Data.Crops.GetValueOrDefault(before.Type)}: {CropClock.Stage(before.Growth)} ({before.Growth}) to {CropClock.Stage(growth)} ({growth}), {(now - before.At).TotalHours:0.0} hours after it was first seen.");
         snapshot = snapshot with { Sown = CropClock.Carry(this.Snapshot?.Sown ?? [], snapshot.Crops, now) };
         this.Snapshot = snapshot;
         this.Plan = this.planner.Build(snapshot);

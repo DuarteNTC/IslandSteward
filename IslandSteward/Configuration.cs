@@ -44,6 +44,12 @@ public class Configuration : IPluginConfiguration
     /// <summary>Ask before plants are dug up.</summary>
     public bool AskBeforePlants { get; set; } = true;
 
+    /// <summary>How often to try one animal before leaving it alone.</summary>
+    public int CatchTries { get; set; } = 15;
+
+    /// <summary>Make a Flawless restraint for an animal that keeps breaking free. Costs 25 each of five materials, so it is off at first.</summary>
+    public bool MakeFlawless { get; set; }
+
     public FarmSettings Farm { get; set; } = new();
 
     /// <summary>State of the island for which vnavmesh's map was made, see WalkMap.KeyOf.</summary>
