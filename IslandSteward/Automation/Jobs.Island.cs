@@ -116,7 +116,7 @@ public sealed partial class Jobs
         var targets = Chores.MissingToGather(this.CurrentPlan);
         if (targets.Count == 0)
         {
-            runner.Say("Nothing that can be gathered is missing.");
+            runner.Nothing("Nothing that can be gathered is missing.");
             return;
         }
 
@@ -138,6 +138,7 @@ public sealed partial class Jobs
                 throw new JobException("The game has not loaded the cropland.");
         }
 
+        var before = GameActions.Plots();
         var problem = await this.Harvest(token);
 
         // The plan was made before the harvest, so ask for one that knows the empty plots.
@@ -169,7 +170,11 @@ public sealed partial class Jobs
         if (problem != null)
             throw new JobException(problem);
         tracker.ReadNow();
-        if (Chores.CropsWait(tracker.Snapshot!, DateTime.UtcNow) is { } wait)
+        if (Chores.CropsWait(tracker.Snapshot!, DateTime.UtcNow) is not { } wait)
+            return;
+        if (GameActions.Plots().SequenceEqual(before))
+            runner.Nothing(wait);
+        else
             runner.Say(wait);
 
         static string? Join(string? a, string? b) => a == null ? b : b == null || a == b ? a : a + "\n" + b;
@@ -257,13 +262,15 @@ public sealed partial class Jobs
     public async Task FeedAnimals(CancellationToken token)
     {
         var meals = FeedingRules.Meals(GameActions.Animals(), a => (a.Food, a.Mood, a.Cared), GameActions.Count);
-        if (FeedingRules.AlreadyFed(GameActions.Animals().Where(a => !a.Cared).Select(a => a.Food)) is { } fedBefore)
-            runner.Say(fedBefore);
+        var fedBefore = FeedingRules.AlreadyFed(GameActions.Animals().Where(a => !a.Cared).Select(a => a.Food));
         if (meals.Count == 0)
         {
-            runner.Say("No animal needs food now.");
+            runner.Nothing("No animal needs food now." + (fedBefore == null ? string.Empty : " " + fedBefore));
             return;
         }
+
+        if (fedBefore != null)
+            runner.Say(fedBefore);
 
         var sweet = meals.Count(m => m.Feed.Id == Sweetfeed);
         var lacking = sweet - GameActions.Count(Sweetfeed);
@@ -320,7 +327,7 @@ public sealed partial class Jobs
         if (failed.Count > 0)
             throw new JobException(string.Join("\n", failed));
         if (worked == 0)
-            runner.Say("No building can be finished or upgraded now.");
+            runner.Nothing("No building can be finished or upgraded now.");
 
         async Task Try(Goal goal, Func<Goal, CancellationToken, Task> step)
         {

@@ -13,6 +13,7 @@ using IslandSteward.Windows;
 
 internal sealed class Host : IDashboardHost
 {
+    public DateTime UtcNow { get; set; } = DateTime.UtcNow;
     public IslandSnapshot? Snapshot { get; set; }
     public Plan? Plan { get; set; }
     public AgendaPlan? Agenda { get; set; }
@@ -20,6 +21,7 @@ internal sealed class Host : IDashboardHost
     public DateTime? PastureAt { get; set; } = DateTime.UtcNow;
     public bool Analyzing { get; set; }
     public void AnalyzeAnimals() => Analyzing = true;
+    public AnalysisProgress? Analysis { get; set; }
     public bool ForecastWorks { get; set; } = true;
     public IslandData Data { get; } = IslandData.Load();
     public WorkshopData Workshops { get; } = WorkshopData.Load();
@@ -34,7 +36,8 @@ internal sealed class Host : IDashboardHost
     public bool ShowDoneGoals { get; set; }
     public FarmSettings Farm { get; } = new() { Items = new() { ["Island Clay"] = 100, ["Island Hemp"] = 300 } };
     public void SaveFarm() { }
-    public void Start(JobKind job) { }
+    public List<JobKind> Started { get; } = [];
+    public void Start(JobKind job) => Started.Add(job);
     public void Stop() { }
     public void Dismiss() { }
     public IReadOnlyList<JobReport> Reports { get; set; } = [];
@@ -43,7 +46,8 @@ internal sealed class Host : IDashboardHost
     public void OpenSettings() { }
     public void ShowOnMap(float x, float y, string name) { }
     public ImTextureID? ItemIcon(uint item) => null;
-    public ImTextureID? Logo { get; set; }
+    public bool ReplacesCrops => true;
+    public bool AsksBefore(SpendKind kind) => true;
 }
 
 internal static unsafe class Preview
@@ -64,12 +68,14 @@ internal static unsafe class Preview
         var width = args.Length > 3 ? int.Parse(args[3]) : 1000;
         var height = args.Length > 4 ? int.Parse(args[4]) : 800;
         var scale = args.Length > 5 ? float.Parse(args[5], System.Globalization.CultureInfo.InvariantCulture) : 1;
-        var heading = args.Length > 6 ? float.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture) : 1.18f; // other fonts have other line heights
-        var text = args.Length > 7 ? float.Parse(args[7], System.Globalization.CultureInfo.InvariantCulture) : 16;
+        var heading = args.Length > 6 ? float.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture) : 1; // a player's own font size changes the line heights
+        var text = args.Length > 7 ? float.Parse(args[7], System.Globalization.CultureInfo.InvariantCulture) : 1;
         var host = new Host { Snapshot = JsonSerializer.Deserialize<IslandSnapshot>(File.ReadAllText(args[0])) };
         host.Plan = new Planner(host.Data).Build(host.Snapshot!);
-        host.Agenda = new AgendaPlanner(host.Data, host.Workshops).Build(host.Snapshot!, host.Plan, args.Length > 2 ? DateTime.Parse(args[2]).ToUniversalTime() : DateTime.UtcNow, 8);
-        host.Pasture = new AgendaPlanner(host.Data, host.Workshops).BuildPasture(host.Snapshot!, host.Plan, host.Agenda!, args.Length > 2 ? DateTime.Parse(args[2]).ToUniversalTime() : DateTime.UtcNow);
+        if (args.Length > 2)
+            host.UtcNow = DateTime.Parse(args[2]).ToUniversalTime();
+        host.Agenda = new AgendaPlanner(host.Data, host.Workshops).Build(host.Snapshot!, host.Plan, host.UtcNow, 8);
+        host.Pasture = new AgendaPlanner(host.Data, host.Workshops).BuildPasture(host.Snapshot!, host.Plan, host.Agenda!, host.UtcNow);
         var steady = args[1] == "steady";
         if (!steady)
             Directory.CreateDirectory(args[1]);
@@ -83,18 +89,22 @@ internal static unsafe class Preview
         ImFontPtr Load(string file, float size, ushort[]? range = null)
         {
             fixed (ushort* r = range)
-                return io.Fonts.AddFontFromFileTTF(Path.Combine(assets, "UIRes", file), size * scale, null, r);
+                return io.Fonts.AddFontFromFileTTF(file.EndsWith(".ttf") ? Path.Combine(AppContext.BaseDirectory, "fonts", file) : Path.Combine(assets, "UIRes", file), size * scale, null, r);
         }
 
         ushort[] icons = [0xE000, 0xF8FF, 0];
         var pin = System.Runtime.InteropServices.GCHandle.Alloc(icons, System.Runtime.InteropServices.GCHandleType.Pinned); // ImGui reads the range when it builds
-        Load("NotoSansCJKjp-Medium.otf", text);
-        Ui.TitleFont = new Font(Load("NotoSansCJKjp-Medium.otf", 24)).Push;
-        Ui.HeadingFont = new Font(Load("NotoSansCJKjp-Medium.otf", 16 * heading)).Push;
+        Load("NotoSansCJKjp-Medium.otf", 16);
+        Ui.TextFont = new Font(Load("text.ttf", Ui.TextSize * text)).Push;
+        Ui.StrongFont = new Font(Load("strong.ttf", Ui.TextSize * text)).Push;
+        Ui.TitleFont = new Font(Load("title.ttf", Ui.TitleSize * heading)).Push;
+        Ui.SectionFont = new Font(Load("title.ttf", Ui.SectionSize * heading)).Push;
+        Ui.HeadingFont = new Font(Load("strong.ttf", Ui.HeadingSize * heading)).Push;
         Ui.IconFont = new Font(Load("FontAwesome710FreeSolid.otf", 16, icons)).Push;
         io.Fonts.Build();
-        var atlas = Enumerable.Range(0, io.Fonts.Textures.Size).Select(i => Atlas(io.Fonts, i)).Append(Decode("logo.png")).ToArray(); // big atlases have several textures
-        host.Logo = new ImTextureID((nint)atlas.Length);
+        var atlas = Enumerable.Range(0, io.Fonts.Textures.Size).Select(i => Atlas(io.Fonts, i)).Append(Decode("art.png")).ToArray(); // big atlases have several textures
+        var art = new ImTextureID((nint)atlas.Length);
+        Art.Texture = () => art;
         pin.Free();
 
         var dashboard = new Dashboard(host);
@@ -122,14 +132,43 @@ internal static unsafe class Preview
 
         foreach (var page in Enum.GetValues<Dashboard.Page>())
             Shot(page.ToString(), page);
+        if (width == 1000 && scale == 1)
+        {
+            // The list of what "Do everything" would do, now and on an island where much is open.
+            Shot("Today", Dashboard.Page.Today);
+            foreach (var (name, x, y) in new[] { ("everything", 316, 195), ("would", 480, 195), ("card", 316, 579) })
+            {
+                io.AddMousePosEvent(x, y);
+                Shot("Today-hover-" + name, Dashboard.Page.Today);
+            }
+
+            Click(480, 195);
+            Shot("Today-would", Dashboard.Page.Today);
+            Click(990, 740);
+            var calm = (host.Snapshot, host.Plan, host.Agenda);
+            host.Snapshot = host.Snapshot! with
+            {
+                Animals = [.. host.Snapshot.Animals.Select((a, i) => a with { Food = i < 8 ? 6 : a.Food, LeavingsReady = i % 2 == 0 })],
+                Crops = [.. host.Snapshot.Crops.Select((c, i) => i < 3 ? c with { Type = 0, Growth = 0 } : c with { Water = 1, Growth = i < 6 ? CropClock.Ripe : c.Growth })],
+                GranaryRuns = [.. host.Snapshot.GranaryRuns.Select(r => r with { DaysLeft = 0 })],
+            };
+            host.Plan = new Planner(host.Data).Build(host.Snapshot);
+            host.Agenda = new AgendaPlanner(host.Data, host.Workshops).Build(host.Snapshot, host.Plan, host.UtcNow, 8);
+            Shot("Today-busy", Dashboard.Page.Today);
+            Click(480, 175);
+            Shot("Today-busy-would", Dashboard.Page.Today);
+            Click(990, 740);
+            (host.Snapshot, host.Plan, host.Agenda) = calm;
+        }
+
         if (width == 1000 && height == 1300)
         {
-            // The mouse over an open item and one that is not, then two items added and one taken off the list by clicking.
-            io.AddMousePosEvent(265, 675);
+            // The mouse over the first and the last item, then two items added and one taken off the list by clicking.
+            io.AddMousePosEvent(300, 688);
             Shot("Farm-ready", Dashboard.Page.Farm);
-            io.AddMousePosEvent(265, 1105);
+            io.AddMousePosEvent(300, 1164);
             Shot("Farm-hover", Dashboard.Page.Farm);
-            foreach (var (x, y) in new[] { (265, 675), (265, 647), (455, 588) })
+            foreach (var (x, y) in new[] { (300, 688), (300, 722), (540, 824) })
             {
                 io.AddMousePosEvent(x, y);
                 Frame();
@@ -160,12 +199,44 @@ internal static unsafe class Preview
         question = null;
         var animals = host.Pasture;
         host.Pasture = null;
+        host.Analysis = new("Planning the crafts", 0.08f);
         Shot("Pasture-waiting", Dashboard.Page.Pasture);
+        (host.Pasture, host.Analyzing, host.Analysis) = (animals, true, new("Comparing the animals", 0.63f));
+        Shot("Pasture-analyzing", Dashboard.Page.Pasture);
+        (host.Analyzing, host.Analysis) = (false, null);
         host.Pasture = animals! with { Animals = [.. animals!.Animals.Select((a, i) => a with { Have = a.Have + a.Catch, Catch = 0, Extra = i < 2 ? 1 : 0, Urgent = 0 })] };
         Shot("Pasture-full", Dashboard.Page.Pasture);
         host.Pasture = animals with { Animals = [.. animals.Animals.Select(a => a with { Extra = a.Have })] };
         Shot("Pasture-swap", Dashboard.Page.Pasture);
-        host.Pasture = animals;
+
+        // One animal that only comes at 3AM: before its time, while it is there, and next to one that is always there.
+        var billy = WildAnimal.All.First(a => a.Name == "Island Billy");
+        var clock = host.UtcNow;
+        host.Pasture = animals with { Animals = [new(billy, 0, 1, 0, 0)] };
+        host.UtcNow = Catching.NextChance(billy, clock)!.Value.Start.AddMinutes(-40.4);
+        Shot("Pasture-later", Dashboard.Page.Pasture);
+        ClickCatch("before its time");
+        host.Reports = [Nothing("Catching animals", Catching.WhyNot(billy, Catching.NextChance(billy, host.UtcNow), true, host.UtcNow)), .. host.Reports];
+        host.NewReport = true;
+        Shot("Pasture-idle", Dashboard.Page.Pasture);
+        host.NewReport = false;
+        host.UtcNow = Catching.NextChance(billy, clock)!.Value.Start.AddMinutes(3);
+        Shot("Pasture-there", Dashboard.Page.Pasture);
+        ClickCatch("while it is there");
+        host.UtcNow = Catching.NextChance(billy, clock)!.Value.Start.AddMinutes(-40.4);
+        host.Pasture = animals with { Animals = [new(billy, 0, 1, 0, 0), new(WildAnimal.All.First(a => a.Name == "Grand Buffalo"), 0, 1, 0, 0), new(WildAnimal.All.First(a => a.Always), 0, 2, 0, 0)] };
+        Shot("Pasture-some", Dashboard.Page.Pasture);
+        host.ForecastWorks = false;
+        host.Pasture = animals with { Animals = [new(billy, 0, 1, 0, 0)] };
+        Shot("Pasture-unknown", Dashboard.Page.Pasture);
+        (host.ForecastWorks, host.UtcNow, host.Pasture) = (true, clock, animals);
+        host.Reports = [Nothing("Fixing the crops", "Nothing to do on the cropland until the next harvest: 20 plots are growing (17 Seedling, 3 Sprout), all watered. The first is ripe by Wed 30 Dec, 19:15."), .. host.Reports];
+        host.NewReport = true;
+        Shot("Today-idle", Dashboard.Page.Today);
+        Shot("History-idle", Dashboard.Page.History);
+        host.Reports = [new JobReport { Name = "Tending the crops", Start = now, End = now.AddSeconds(41), Cowries = -6, Exp = 80, Steps = [new() { Name = "Tending the crops", State = StepState.Done, Lines = ["Harvested 3 plots.", "Bought 2 Tomato Seeds for 4 cowries.", "Sowed 3 plots: 2 Tomato, 1 Onion.", "Watered 3 of 3 plots."] }] }, .. host.Reports];
+        Shot("Today-done", Dashboard.Page.Today);
+        host.NewReport = false;
         host.Farm.End = FarmEnd.Time;
         host.Farm.After = FarmAfter.ShutDown;
         Shot("Farm-time", Dashboard.Page.Farm);
@@ -187,6 +258,8 @@ internal static unsafe class Preview
         host.Live = false;
         Shot("Today-problem", Dashboard.Page.Today);
 
+        JobReport Nothing(string name, string reason) => new() { Name = name, Start = now, End = now, Cowries = 0, Exp = 0, Steps = [new() { Name = name, State = StepState.Done, Lines = [reason], Idle = reason }] };
+
         JobReport Example() => new()
         {
             Name = "Do everything", Start = now, End = now.AddSeconds(104), Cowries = -506, Exp = 240,
@@ -199,6 +272,28 @@ internal static unsafe class Preview
                 new() { Name = "Fill the agenda", State = StepState.Waiting },
             ],
         };
+
+        // Where the button is in a window of 1000 pixels.
+        void ClickCatch(string when)
+        {
+            if (width != 1000 || scale != 1)
+                return;
+            host.Started.Clear();
+            Click(483, 153);
+            Console.WriteLine($"Catch clicked {when}: started {(host.Started.Count == 0 ? "nothing" : string.Join(", ", host.Started))}");
+        }
+
+        void Click(int x, int y)
+        {
+            io.AddMousePosEvent(x, y);
+            Frame();
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMouseButtonEvent(0, false);
+            Frame();
+            io.AddMousePosEvent(-1000, -1000);
+            Frame();
+        }
 
         void Shot(string name, Dashboard.Page page)
         {
@@ -233,6 +328,7 @@ internal static unsafe class Preview
         void CheckSteady()
         {
             var (sizes, bad) = (0, new List<string>());
+            host.Reports = [Nothing("Fixing the crops", "Nothing to do on the cropland until the next harvest: 20 plots are growing (17 Seedling, 3 Sprout), all watered. The first is ripe by Wed 30 Dec, 19:15."), .. host.Reports];
 
             // STEADY_PART=0/2 and 1/2 check half of the pages each, so they can run at the same time.
             var part = (Environment.GetEnvironmentVariable("STEADY_PART") ?? "0/1").Split('/').Select(int.Parse).ToArray();
@@ -241,6 +337,8 @@ internal static unsafe class Preview
             {
                 for (var h = 300; h <= 1100; h += 20)
                 {
+                    // Every other height also has the message about the last job on top.
+                    host.NewReport = h % 40 == 0;
                     foreach (var page in pages)
                     foreach (var (kickWidth, kickHeight, kicks, wheel) in new[] { (w, h, 0, 0), (500, h, 1, 0), (w, 300, 2, 0), (w, h - 20, 1, 0), (w, h, 0, 1), (w, h, 0, 3) })
                     {
@@ -300,7 +398,8 @@ internal static unsafe class Preview
             ImGui.SetNextWindowSize(new Vector2(width, height));
             ImGui.Begin("Island Steward");
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * scale);
-            dashboard.Draw();
+            using (Ui.TextFont())
+                dashboard.Draw();
             ImGui.PopStyleVar();
             ImGui.End();
             if (question != null)
@@ -309,7 +408,8 @@ internal static unsafe class Preview
                 ImGui.SetNextWindowPos(new Vector2(width, height) / 2, ImGuiCond.Always, new Vector2(.5f));
                 ImGui.SetNextWindowFocus();
                 ImGui.Begin("Island Steward asks", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse);
-                box.Draw(question, (_, _) => { });
+                using (Ui.TextFont())
+                    box.Draw(question, (_, _) => { });
                 ImGui.End();
                 ImGui.PopStyleVar();
             }
@@ -401,7 +501,9 @@ internal static unsafe class Preview
 
         void Triangle(ImDrawVert a, ImDrawVert b, ImDrawVert c, Vector4 clip, byte* texture, int tw, int th)
         {
-            var area = Cross(a.Pos, b.Pos, c.Pos);
+            // Graphics cards round corners to 1/256 of a pixel, so whether a pixel is exactly on an edge is never a matter of luck.
+            var (pa, pb, pc) = (Fixed(a.Pos), Fixed(b.Pos), Fixed(c.Pos));
+            var area = Cross(pa, pb, pc);
             if (area == 0)
                 return;
             var x0 = (int)Math.Max(Math.Max(0, clip.X), MathF.Floor(Math.Min(a.Pos.X, Math.Min(b.Pos.X, c.Pos.X))));
@@ -412,10 +514,11 @@ internal static unsafe class Preview
             {
                 for (var x = x0; x < x1; x++)
                 {
-                    var p = new Vector2(x + .5f, y + .5f);
-                    float wa = Cross(b.Pos, c.Pos, p) / area, wb = Cross(c.Pos, a.Pos, p) / area, wc = 1 - wa - wb;
-                    if (!Inside(wa, b.Pos, c.Pos) || !Inside(wb, c.Pos, a.Pos) || !Inside(wc, a.Pos, b.Pos))
+                    var p = ((x * 256L) + 128, (y * 256L) + 128);
+                    long ea = Cross(pb, pc, p), eb = Cross(pc, pa, p), ec = area - ea - eb;
+                    if (!Inside(ea, pb, pc) || !Inside(eb, pc, pa) || !Inside(ec, pa, pb))
                         continue;
+                    float wa = (float)ea / area, wb = (float)eb / area, wc = 1 - wa - wb;
                     var uv = (a.Uv * wa) + (b.Uv * wb) + (c.Uv * wc);
                     var color = ((Rgba(a.Col) * wa) + (Rgba(b.Col) * wb) + (Rgba(c.Col) * wc)) * Sample(uv, texture, tw, th);
                     var alpha = color.W;
@@ -427,12 +530,12 @@ internal static unsafe class Preview
             }
 
             // Pixels exactly on a shared edge must belong to one triangle only.
-            bool Inside(float w, Vector2 from, Vector2 to)
+            bool Inside(long w, (long X, long Y) from, (long X, long Y) to)
             {
                 if (w != 0)
-                    return w > 0;
-                var edge = area > 0 ? to - from : from - to;
-                return edge.Y < 0 || (edge.Y == 0 && edge.X > 0);
+                    return w > 0 == area > 0;
+                var (x, y) = area > 0 ? (to.X - from.X, to.Y - from.Y) : (from.X - to.X, from.Y - to.Y);
+                return y < 0 || (y == 0 && x > 0);
             }
         }
 
@@ -445,7 +548,8 @@ internal static unsafe class Preview
             return (((A(ix, iy) * (1 - fx)) + (A(jx, iy) * fx)) * (1 - fy)) + (((A(ix, jy) * (1 - fx)) + (A(jx, jy) * fx)) * fy);
         }
 
-        static float Cross(Vector2 a, Vector2 b, Vector2 c) => ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));
+        static (long X, long Y) Fixed(Vector2 v) => ((long)MathF.Round(v.X * 256), (long)MathF.Round(v.Y * 256));
+        static long Cross((long X, long Y) a, (long X, long Y) b, (long X, long Y) c) => ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));
         static Vector4 Rgba(uint c) => new Vector4(c & 255, c >> 8 & 255, c >> 16 & 255, c >> 24) / 255;
     }
 

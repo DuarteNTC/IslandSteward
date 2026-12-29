@@ -25,8 +25,23 @@ public sealed class ConfigWindow : Window
         this.configuration = plugin.Configuration;
     }
 
+    public override void PreDraw()
+    {
+        Ui.Scale = ImGuiHelpers.GlobalScale;
+        Ui.PushTheme();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Ui.Size(18, 16));
+    }
+
+    public override void PostDraw()
+    {
+        ImGui.PopStyleVar();
+        Ui.PopTheme();
+    }
+
     public override void Draw()
     {
+        using var font = Ui.TextFont();
+        using var wrap = ImRaii.TextWrapPos(ImGui.GetCursorPosX() + (560 * Ui.Scale)); // the window is as wide as its content
         var open = this.configuration.OpenOnArrival;
         if (ImGui.Checkbox("Open the window when I arrive at my island", ref open))
         {
@@ -35,7 +50,7 @@ public sealed class ConfigWindow : Window
         }
 
         ImGui.Separator();
-        ImGui.Text("Automation");
+        Ui.Heading("Automation");
         var chocobo = this.configuration.Mount != 0;
         if (ImGui.Checkbox("Ride the company chocobo (small, gets stuck less). Off: mount roulette", ref chocobo))
         {

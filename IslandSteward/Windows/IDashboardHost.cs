@@ -11,6 +11,9 @@ public enum JobKind { Everything, Animals, Crops, Buildings, Granaries, Gather, 
 /// <summary>All the dashboard knows about the plugin. It uses no game or plugin services, so tools/Preview can draw it without the game.</summary>
 public interface IDashboardHost
 {
+    /// <summary>The time to draw for. tools/Preview holds it still, so its pictures do not depend on when they are made.</summary>
+    System.DateTime UtcNow { get; }
+
     IslandSnapshot? Snapshot { get; }
 
     Plan? Plan { get; }
@@ -24,6 +27,9 @@ public interface IDashboardHost
     System.DateTime? PastureAt { get; }
 
     bool Analyzing { get; }
+
+    /// <summary>How far the comparison of the animals is, or null if none is running.</summary>
+    AnalysisProgress? Analysis { get; }
 
     /// <summary>Reads the island again and compares all animals.</summary>
     void AnalyzeAnimals();
@@ -59,6 +65,12 @@ public interface IDashboardHost
 
     int GranaryDays { get; }
 
+    /// <summary>Plants that no craft needs are dug up if a craft lacks its crops otherwise.</summary>
+    bool ReplacesCrops { get; }
+
+    /// <summary>Whether the player is asked first.</summary>
+    bool AsksBefore(SpendKind kind);
+
     bool ShowDoneGoals { get; set; }
 
     FarmSettings Farm { get; }
@@ -81,7 +93,4 @@ public interface IDashboardHost
     void ShowOnMap(float x, float y, string name);
 
     ImTextureID? ItemIcon(uint item);
-
-    /// <summary>The small version of the plugin icon.</summary>
-    ImTextureID? Logo { get; }
 }

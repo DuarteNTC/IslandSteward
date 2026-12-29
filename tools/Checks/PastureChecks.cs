@@ -60,6 +60,52 @@ internal static class PastureChecks
         var night = WildAnimal.All.First(a => a is { Time: "9PM-12AM" });
         var hour = SkyClock.Hour(SkyClock.NextChance(night with { Weather = null }, now)!.Value.Start) % 24;
         check("9PM is hour 21", hour, 21L);
+        Catchable(check);
+    }
+
+    /// <summary>The button and the job ask the same rule, so it must agree with the clock at any moment.</summary>
+    private static void Catchable(Action<string, object?, object?> check)
+    {
+        // The case from the log of 2026-12-29: the button was there, but the Island Billy only comes at 3AM.
+        var billy = WildAnimal.All.First(a => a.Name == "Island Billy");
+        var clicked = new DateTime(2026, 12, 29, 12, 28, 18, DateTimeKind.Utc);
+        var chance = Catching.NextChance(billy, clicked);
+        check("the Island Billy was not there when Catch was clicked", Catching.IsThere(billy, chance, true, clicked), false);
+        check("it comes from 13:08:45 to 13:17:30 UTC", (chance!.Value.Start, chance.Value.End), (clicked.Date.Add(new(13, 8, 45)), clicked.Date.Add(new(13, 17, 30))));
+        var why = Catching.WhyNot(billy, chance, true, clicked);
+        check("and the reason says when", why.StartsWith("Island Billy cannot be caught right now. It comes to") && why.EndsWith($" at {Local(13, 8)}, in 41 minutes, and stays until {Local(13, 17)}."), true);
+        string Local(int h, int m) => clicked.Date.Add(new(h, m, 0)).ToLocalTime().ToString("HH:mm");
+
+        var wrong = new List<string>();
+        foreach (var animal in WildAnimal.All.Where(a => a.Time != null || a.Weather == "fair skies"))
+        {
+            for (var now = clicked; now < clicked.AddDays(2); now = now.AddSeconds(97))
+            {
+                bool Out(DateTime at) => (animal.Time == null || InTime(animal.Time, SkyClock.Hour(at) % 24)) && (animal.Weather == null || SkyClock.Weather(SkyClock.Hour(at)) == animal.Weather);
+                var next = Catching.NextChance(animal, now);
+                if (Catching.IsThere(animal, next, true, now) != (Out(now) && Out(now.AddMinutes(1)) && Out(now.AddMinutes(2))) || (next is { } n && !Catching.StillFits(n, now)))
+                    wrong.Add($"{animal.Name} at {now:HH:mm:ss}");
+            }
+        }
+
+        check("an animal counts as there exactly when it stays for two more minutes", string.Join(", ", wrong.Take(5)), "");
+        check("one that is always there needs no forecast", Catching.IsThere(WildAnimal.All.First(a => a.Always), null, false, clicked), true);
+        check("without a forecast the others are never offered", Catching.IsThere(billy, (clicked.AddMinutes(-1), clicked.AddMinutes(8)), false, clicked), false);
+        check("and it says that it cannot tell", Catching.WhyNot(billy, chance, false, clicked), "Island Billy cannot be caught right now. It is only there at certain times (3AM-6AM), and the plugin cannot tell when that is next.");
+        var noon = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Local);
+        string Text(double hours) => Catching.Comes(billy, (noon.AddHours(hours).ToUniversalTime(), noon.AddHours(hours).AddMinutes(9).ToUniversalTime()), true, noon.ToUniversalTime());
+        check("within a minute", Text(0.01), "It comes today at 12:00, in 1 minute, and stays until 12:09.");
+        check("within two hours", Text(1.5), "It comes today at 13:30, in 90 minutes, and stays until 13:39.");
+        check("tomorrow", Text(20), "It comes tomorrow at 08:00, in about 20 hours, and stays until 08:09.");
+        check("some days ahead", Text(68), "It comes on Wed 30 Dec at 08:00 and stays until 08:09.");
+    }
+
+    private static bool InTime(string time, long hour)
+    {
+        // Its own reading of "9PM-12AM", so a mistake in SkyClock does not hide itself.
+        var from = time.Split('-')[0];
+        var start = int.Parse(from.Replace("AM", "").Replace("PM", "")) % 12 + (from.Contains("PM") ? 12 : 0);
+        return hour >= start && hour < start + 3;
     }
 
     private static void Plans(Action<string, object?, object?> check, IslandData data, WorkshopData workshops)
@@ -77,12 +123,18 @@ internal static class PastureChecks
             Stock = data.Items.ToDictionary(i => i.Id, i => i.Nodes.Count > 0 ? 400 : 0),
             Week = new WorkshopWeek { Season = WorkshopData.SeasonNumber(now), RestDays = [5, 6, 7, 11] },
         };
+        var progress = new List<bool>();
         PasturePlan Of(IslandSnapshot s, Func<AgendaPlan, AgendaPlan>? change = null)
         {
             var goals = planner.Build(s);
             var maker = new AgendaPlanner(data, workshops) { MayChooseRestDays = false };
             var agenda = maker.Build(s, goals, now, 0)!;
-            return maker.BuildPasture(s, goals, change?.Invoke(agenda) ?? agenda, now)!;
+            var marks = new List<double>();
+            var counted = new AgendaPlanner(data, workshops) { MayChooseRestDays = false, Progress = (done, all) => marks.Add(done / all) };
+            var made = counted.BuildPasture(s, goals, change?.Invoke(agenda) ?? agenda, now)!;
+            lock (progress)
+                progress.Add(marks.Count > 20 && Math.Abs(marks[^1] - 1) < 0.001 && marks.Zip(marks.Skip(1)).All(x => x.Second > x.First));
+            return made;
         }
 
         AgendaPlan Waiting(AgendaPlan a, string item, int count) => a with
@@ -95,6 +147,7 @@ internal static class PastureChecks
             () => egg = Of(few, a => Waiting(a, "Sanctuary Egg", 2)),
             () => full = Of(few with { Animals = [.. Enumerable.Repeat(new AnimalState(6, 30, 2, false, false, false), 20)] }),
             () => small = Of(few with { Rank = 5, VisionRow = 10, Pasture = new(2, 0, false), Animals = [] }));
+        check("the progress always rises and ends at 100%, also with a full pasture", progress.Count == 4 && progress.All(x => x), true);
         check("a pasture of 20 gets filled", plan!.Used + plan.ToCatch, 20);
         check("nothing has to leave while there is room", plan.Animals.Sum(a => a.Extra), 0);
         check("nothing from the closed cave", plan.Animals.Any(a => a.Animal.Cave), false);

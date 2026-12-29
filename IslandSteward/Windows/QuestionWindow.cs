@@ -34,6 +34,7 @@ public sealed class QuestionWindow : Window
 
     public override void Draw()
     {
+        using var font = Ui.TextFont();
         if (this.plugin.Runner.Question is { } question)
             this.box.Draw(question, (yes, never) => this.Answer(question, yes, never));
     }

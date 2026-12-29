@@ -22,7 +22,7 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
 {
     private readonly Plugin plugin;
     private readonly Dashboard dashboard;
-    private readonly IFontHandle titleFont, headingFont;
+    private readonly WindowFonts fonts;
     private readonly Dictionary<uint, uint> icons = [];
     private bool canWalk;
     private long canWalkUntil;
@@ -33,7 +33,7 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
     {
         this.plugin = plugin;
         this.dashboard = new Dashboard(this);
-        this.Size = new Vector2(1000, 800);
+        this.Size = new Vector2(1000, 740);
         this.SizeCondition = ImGuiCond.FirstUseEver;
         this.SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(500, 420), MaximumSize = new Vector2(float.MaxValue, float.MaxValue) };
         this.TitleBarButtons.Add(new TitleBarButton
@@ -43,19 +43,15 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
             ShowTooltip = () => ImGui.SetTooltip("Settings"),
         });
 
-        var ui = Plugin.PluginInterface.UiBuilder;
-        this.titleFont = Font(1.5f);
-        this.headingFont = Font(1.18f);
-        Ui.TitleFont = this.titleFont.Push;
-        Ui.HeadingFont = this.headingFont.Push;
-        Ui.IconFont = ui.IconFontHandle.Push;
-
-        IFontHandle Font(float factor) => ui.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(UiBuilder.DefaultFontSizePx * factor)));
+        this.fonts = new WindowFonts(Plugin.PluginInterface.UiBuilder);
+        Art.Texture = () => Plugin.TextureProvider.GetFromManifestResource(typeof(Plugin).Assembly, "art.png").GetWrapOrDefault()?.Handle;
     }
 
     public IslandSnapshot? Snapshot => this.plugin.Tracker.Snapshot;
 
     public Plan? Plan => this.plugin.Tracker.Plan;
+
+    public DateTime UtcNow => DateTime.UtcNow;
 
     public AgendaPlan? Agenda => this.plugin.Tracker.Agenda;
 
@@ -64,6 +60,8 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
     public DateTime? PastureAt => this.plugin.Tracker.PastureAt;
 
     public bool Analyzing => this.plugin.Tracker.Analyzing;
+
+    public AnalysisProgress? Analysis => this.plugin.Tracker.Analysis;
 
     public void AnalyzeAnimals() => this.plugin.Tracker.AnalyzeAnimals();
 
@@ -91,6 +89,15 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
 
     public int GranaryDays => this.plugin.Configuration.GranaryDays;
 
+    public bool ReplacesCrops => this.plugin.Configuration.FixCrops;
+
+    public bool AsksBefore(SpendKind kind) => kind switch
+    {
+        SpendKind.Granaries => this.plugin.Configuration.AskBeforeGranaries,
+        SpendKind.Seeds => this.plugin.Configuration.AskBeforeSeeds,
+        _ => this.plugin.Configuration.AskBeforePlants,
+    };
+
     public bool ShowDoneGoals
     {
         get => this.plugin.Configuration.ShowDoneGoals;
@@ -106,8 +113,6 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
     public void SaveFarm() => this.plugin.Configuration.Save();
 
     private const uint IslandTerritory = 1055;
-
-    public ImTextureID? Logo => Plugin.TextureProvider.GetFromManifestResource(typeof(Plugin).Assembly, "logo.png").GetWrapOrEmpty().Handle;
 
     public bool CanWalk
     {
@@ -178,14 +183,11 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
     {
         // The window itself has no padding, so the menu can touch its edge. Everything inside gets the normal one back.
         using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Ui.Size(12, 10));
+        using var font = Ui.TextFont();
         this.dashboard.Draw();
     }
 
     public override void PostDraw() => Ui.PopTheme();
 
-    public void Dispose()
-    {
-        this.titleFont.Dispose();
-        this.headingFont.Dispose();
-    }
+    public void Dispose() => this.fonts.Dispose();
 }

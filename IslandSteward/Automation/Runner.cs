@@ -149,6 +149,16 @@ public sealed class Runner : IDisposable
         this.Write(text);
     }
 
+    /// <summary>
+    /// Says why there is nothing to do. If that is true for the whole job, the player sees the reason at once and not just that the
+    /// job is over, so only call it when nothing was done before.
+    /// </summary>
+    public void Nothing(string reason)
+    {
+        this.Say(reason);
+        this.Report?.MarkIdle(reason);
+    }
+
     /// <summary>Tells the report which parts the job has.</summary>
     public void PlanSteps(IEnumerable<string> names) => this.Report?.Plan(names);
 

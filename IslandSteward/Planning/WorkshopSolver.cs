@@ -138,8 +138,15 @@ public sealed class WorkshopSolver
     public static int Price(int value, int level, int groove, int supply, int popularity) =>
         value * (9 + level) * (100 + groove) / 1000 * (SupplyPercent(supply) * popularity) / 10000;
 
+    /// <summary>About how long a week takes to plan: 1 for each day with something to fill, and a quarter of that for each improvement round.</summary>
+    public static double WorkOf(WeekProblem p, int effort) =>
+        Enumerable.Range(0, 7).Count(d => p.Open[d] && Enumerable.Range(0, p.WorkshopLevels.Length).Any(w => p.Fixed?[d, w] == null)) * (1 + (effort * RoundWork));
+
+    private const double RoundWork = 0.25;
+
     /// <summary>Plans the week. <paramref name="effort"/> is the number of improvement rounds after the first good agenda.</summary>
-    public WeekSolution Solve(WeekProblem p, int effort = 60, CancellationToken cancel = default)
+    /// <param name="worked">Told after every part how much of <see cref="WorkOf"/> it was.</param>
+    public WeekSolution Solve(WeekProblem p, int effort = 60, CancellationToken cancel = default, Action<double>? worked = null)
     {
         var workshops = p.WorkshopLevels.Length;
         var plan = new Chain[7, workshops];
@@ -159,6 +166,7 @@ public sealed class WorkshopSolver
                 continue;
             candidates[d] = this.ListChains(p, d, free.Count, this.LimitsFor(p, plan, d), 250, cancel);
             cells.AddRange(free.Select(w => (d, w)));
+            worked?.Invoke(1);
         }
 
         var score = this.Evaluate(p, plan, null);
@@ -194,6 +202,8 @@ public sealed class WorkshopSolver
                 plan = trial;
                 score = trialScore;
             }
+
+            worked?.Invoke(openDays.Count * RoundWork);
         }
 
         this.Improve(p, plan, cells, candidates, ref score, cancel);

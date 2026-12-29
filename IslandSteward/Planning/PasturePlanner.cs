@@ -40,6 +40,10 @@ public sealed record PasturePlan(int Slots, List<AnimalChoice> Animals, List<Lea
     public int ToCatch => this.Animals.Sum(a => a.Catch);
 }
 
+/// <summary>How far the comparison of the animals is.</summary>
+/// <param name="Part">Of planning the crafts and comparing the animals together, from 0 to 1.</param>
+public sealed record AnalysisProgress(string Step, float Part);
+
 // Chooses the animals: first what the planned crafts lack, then what earns most in the weeks after them. The workshop prices of
 // every week are known in advance, so it plans those weeks with different pastures and compares.
 public sealed partial class AgendaPlanner
@@ -63,6 +67,13 @@ public sealed partial class AgendaPlanner
 
     private string[]? leavingNames;
 
+    // One of the later weeks, in the units of WorkshopSolver.WorkOf. They are quicker to plan than this week and next: less is scarce.
+    private const double LaterWork = 2.5;
+
+    /// <summary>How long <see cref="BuildPasture"/> takes: weeks for three pastures, for two more if it is full, and for each food but the usual.</summary>
+    public static double PastureWork(IslandSnapshot s) => LaterWork * WeeksToCompare
+        * (3 + (s.Animals.Count >= PastureRules.Slots(s.Pasture.Level) ? 2 : 0) + PastureRules.Feeds.Count(f => f.Mood != UsualMood));
+
     /// <summary>Works out the pasture for an agenda. Takes a few seconds.</summary>
     public PasturePlan? BuildPasture(IslandSnapshot s, Plan goals, AgendaPlan agenda, DateTime utcNow, CancellationToken cancel = default)
     {
@@ -83,6 +94,8 @@ public sealed partial class AgendaPlanner
         var now = this.Yield(Pairs(have), a => s.Animals.Where(x => x.Type == a.Row).Select(x => PastureRules.Bonus(x.Mood)).DefaultIfEmpty(0).Average());
         var days = c.DaysUntil(2, 0);
         var start = this.LeavingNames.Select((name, i) => Math.Max(0, c.Free(data, name) + (now[i] * days) - planned.GetValueOrDefault(name))).ToArray();
+
+        (this.workDone, this.workInAll) = (0, PastureWork(s));
 
         // How much the best crafts would use if there were always enough.
         var use = this.Later(c, 2, start, [.. this.LeavingNames.Select(_ => 1000.0)], 0, cancel).Used;
@@ -215,6 +228,7 @@ public sealed partial class AgendaPlanner
         for (var week = 0; week < WeeksToCompare; week++)
         {
             var solution = this.solver.Solve(this.LaterProblem(c, firstOffset + week, stock, perDay, produce), 0, cancel);
+            this.Worked(LaterWork);
             score += solution.Score;
             value += solution.Value;
             var taken = new double[stock.Length];

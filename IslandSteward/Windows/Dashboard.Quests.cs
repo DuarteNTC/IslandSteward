@@ -14,8 +14,7 @@ public sealed partial class Dashboard
     {
         var cards = Quests.Cards(this.Snapshot);
         var done = cards.Count(c => c.Status == QuestStatus.Done);
-        Ui.Title(done == cards.Count ? "You finished every island quest" : $"{done} of {cards.Count} island quests done");
-        Ui.Note(cards.FirstOrDefault(c => c.Status != QuestStatus.Done) switch
+        Header(Pic.Quests, done == cards.Count ? "You finished every island quest" : $"{done} of {cards.Count} island quests done", cards.FirstOrDefault(c => c.Status != QuestStatus.Done) switch
         {
             null => "There is nothing left to do here.",
             { CanStart: true } open => $"\"{open.Quest.Name}\" is open. The plugin can do it for you.",

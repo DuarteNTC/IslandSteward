@@ -11,10 +11,26 @@ namespace IslandSteward.Windows;
 public static class Ui
 {
     public static readonly Vector4
-        Back = Rgb(0x17181a), Side = Rgb(0x1f2022), Card = Rgb(0x262729), DoneCard = Rgb(0x1f3527), Raised = Rgb(0x3a3b3e), Control = Rgb(0x45474b), ControlHover = Rgb(0x585b60),
-        Text = Rgb(0xf3f3f1), Muted = Rgb(0xb9bab6), Accent = Rgb(0xffb02e), AccentHover = Rgb(0xffc45f), OnAccent = Rgb(0x241700),
-        Good = Rgb(0x6fd08c), Warn = Rgb(0xffb86b), Red = Rgb(0xc93a3f), RedHover = Rgb(0xdd5257), White = Rgb(0xffffff),
-        Orange = Rgb(0xc4632a), Green = Rgb(0x2e8b47), Violet = Rgb(0x7a63d1), Gold = Rgb(0xa97708), Blue = Rgb(0x2f78b7), Grey = Rgb(0x5b5e63);
+        Back = Rgb(0x2a1846), Side = Rgb(0x1c0f32), TitleBar = Rgb(0x150a26), Raised = Rgb(0x4b2f78), Control = Rgb(0x55327c), ControlHover = Rgb(0x6f4798), Edge = Rgb(0x6a4596),
+        Text = Rgb(0xfff6ee), Muted = Rgb(0xd2c0e6), MenuText = Rgb(0xd6c6e8), Group = Rgb(0xff9f92), Accent = Rgb(0xf8c968), AccentHover = Rgb(0xffe09a), OnAccent = Rgb(0x331706),
+        Good = Rgb(0x92e0a2), Warn = Rgb(0xffb778), Red = Rgb(0xd92f3a), White = Rgb(0xffffff), Ink = Rgb(0x211008),
+        PaperText = Rgb(0x331706), PaperMuted = Rgb(0x6b4638), PaperRed = Rgb(0xb81d33),
+        Orange = Rgb(0xd0703a), Green = Rgb(0x3f9457), Violet = Rgb(0x8a63c4), Gold = Rgb(0xc8832f), Blue = Rgb(0x3f7fc4), Grey = Rgb(0x6d5f80);
+
+    /// <summary>How a box or button is painted: an ink outline, a light line inside it, and a fill from top to bottom.</summary>
+    public sealed record Skin(Vector4 Top, Vector4 Bottom, Vector4 Edge, float Round = 11);
+
+    public static readonly Skin
+        Card = new(Rgb(0x3f2766), Rgb(0x351f56), Rgb(0x6a4596)),
+        DoneCard = new(Rgb(0x24503c), Rgb(0x1c3f35), Rgb(0x4c8a68)),
+        Picked = new(Rgb(0x7d52a6), Rgb(0x5c3784), Rgb(0xb88ed8), 9),
+        Unpicked = new(Rgb(0x2a1846), Rgb(0x24133d), Rgb(0x4b2f78)),
+        Paper = new(Rgb(0xfff7ea), Rgb(0xf7e4ca), Rgb(0xffffff)),
+        Bubble = new(Rgb(0xffffff), Rgb(0xfdeee4), Rgb(0xffffff), 20),
+        Primary = new(Rgb(0xf4574c), Rgb(0xb81d33), Rgb(0xff9c8c), 9),
+        Plain = new(Rgb(0x6f4798), Rgb(0x55327c), Rgb(0xa67cc8), 9),
+        Light = new(Rgb(0xffffff), Rgb(0xf3e6f5), Rgb(0xffffff), 9),
+        Golden = new(Rgb(0xffe9a6), Rgb(0xe2a042), Rgb(0xfff6cf), 9);
 
     private static readonly Dictionary<string, float> Heights = [];
     private static readonly Dictionary<string, float> Measured = [];
@@ -29,9 +45,20 @@ public static class Ui
     /// <summary>The player's UI scale. Every pixel size is multiplied by it.</summary>
     public static float Scale { get; set; } = 1;
 
+    /// <summary>The height of a line in each font, before scaling.</summary>
+    public const float TitleSize = 35, SectionSize = 24, HeadingSize = 22, TextSize = 20;
+
+    public static Func<IDisposable> TextFont { get; set; } = () => Nothing.Instance;
+
     public static Func<IDisposable> TitleFont { get; set; } = () => Nothing.Instance;
 
+    /// <summary>For the name of a whole section, smaller than a title.</summary>
+    public static Func<IDisposable> SectionFont { get; set; } = () => Nothing.Instance;
+
     public static Func<IDisposable> HeadingFont { get; set; } = () => Nothing.Instance;
+
+    /// <summary>The size of the text, but bold.</summary>
+    public static Func<IDisposable> StrongFont { get; set; } = () => Nothing.Instance;
 
     public static Func<IDisposable> IconFont { get; set; } = () => Nothing.Instance;
 
@@ -41,12 +68,12 @@ public static class Ui
     public static void PushTheme()
     {
         Color(ImGuiCol.WindowBg, Back);
-        Color(ImGuiCol.TitleBg, Rgb(0x0e0f10));
-        Color(ImGuiCol.TitleBgActive, Rgb(0x0e0f10));
-        Color(ImGuiCol.TitleBgCollapsed, Rgb(0x0e0f10));
+        Color(ImGuiCol.TitleBg, TitleBar);
+        Color(ImGuiCol.TitleBgActive, TitleBar);
+        Color(ImGuiCol.TitleBgCollapsed, TitleBar);
         Color(ImGuiCol.ChildBg, default);
-        Color(ImGuiCol.PopupBg, Rgb(0x2b2c2f));
-        Color(ImGuiCol.Border, Raised);
+        Color(ImGuiCol.PopupBg, Rgb(0x351f56));
+        Color(ImGuiCol.Border, Edge);
         Color(ImGuiCol.Text, Text);
         Color(ImGuiCol.TextDisabled, Muted);
         Color(ImGuiCol.Button, Control);
@@ -55,17 +82,26 @@ public static class Ui
         Color(ImGuiCol.Header, Raised);
         Color(ImGuiCol.HeaderHovered, Control);
         Color(ImGuiCol.HeaderActive, Control);
-        Color(ImGuiCol.FrameBg, Raised);
-        Color(ImGuiCol.FrameBgHovered, Control);
-        Color(ImGuiCol.FrameBgActive, Control);
+        Color(ImGuiCol.FrameBg, Side);
+        Color(ImGuiCol.FrameBgHovered, Raised);
+        Color(ImGuiCol.FrameBgActive, Raised);
         Color(ImGuiCol.CheckMark, Accent);
         Color(ImGuiCol.TableHeaderBg, Raised);
         Color(ImGuiCol.TableRowBg, default);
         Color(ImGuiCol.TableRowBgAlt, new Vector4(1, 1, 1, .03f));
         Color(ImGuiCol.TableBorderLight, Raised);
+        Color(ImGuiCol.Separator, Edge);
+        Color(ImGuiCol.SliderGrab, Accent);
+        Color(ImGuiCol.SliderGrabActive, AccentHover);
+        Color(ImGuiCol.TextSelectedBg, ControlHover);
         Color(ImGuiCol.TableBorderStrong, Raised);
         Color(ImGuiCol.ScrollbarBg, default);
         Color(ImGuiCol.ScrollbarGrab, Control);
+        Color(ImGuiCol.ScrollbarGrabHovered, ControlHover);
+        Color(ImGuiCol.ScrollbarGrabActive, ControlHover);
+        Color(ImGuiCol.ResizeGrip, Control);
+        Color(ImGuiCol.ResizeGripHovered, ControlHover);
+        Color(ImGuiCol.ResizeGripActive, ControlHover);
         Var(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         Var(ImGuiStyleVar.ItemSpacing, Size(10, 7));
         Var(ImGuiStyleVar.CellPadding, Size(6, 5));
@@ -74,6 +110,8 @@ public static class Ui
         Round(ImGuiStyleVar.ChildRounding, 12);
         Round(ImGuiStyleVar.PopupRounding, 8);
         Round(ImGuiStyleVar.WindowRounding, 8);
+        Round(ImGuiStyleVar.FrameBorderSize, 1);
+        Round(ImGuiStyleVar.PopupBorderSize, 1);
 
         static void Color(ImGuiCol what, Vector4 color)
         {
@@ -107,6 +145,18 @@ public static class Ui
             ImGui.TextWrapped(text);
     }
 
+    public static void Section(string text)
+    {
+        using (SectionFont())
+            ImGui.TextWrapped(text);
+    }
+
+    public static void Strong(string text)
+    {
+        using (StrongFont())
+            ImGui.TextWrapped(text);
+    }
+
     public static void Heading(string text)
     {
         using (HeadingFont())
@@ -125,11 +175,12 @@ public static class Ui
     public static void Panel(string id, Action content) => Box(id, id, -1, Card, content);
 
     /// <summary>Boxes with the same group get the same height.</summary>
-    public static void Box(string id, string group, float width, Vector4 color, Action content)
+    public static void Box(string id, string group, float width, Skin skin, Action content)
     {
         var padding = Size(14, 13);
-        using (ImRaii.PushColor(ImGuiCol.ChildBg, color))
-        using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 12 * Scale))
+        var min = ImGui.GetCursorScreenPos();
+        Plate(ImGui.GetWindowDrawList(), min, min + new Vector2(width > 0 ? width : ImGui.GetContentRegionAvail().X, PanelHeight(group)), skin);
+        using (ImRaii.PushColor(ImGuiCol.ChildBg, default(Vector4)))
         using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, padding))
         using (var child = ImRaii.Child(id, new Vector2(width, PanelHeight(group)), false,
             ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
@@ -188,29 +239,75 @@ public static class Ui
         ImGui.SetCursorPosY(Math.Max(y, Heights.GetValueOrDefault(group) - height - padding));
     }
 
-    public static bool Button(string label, Vector2 size, bool primary = false, FontAwesomeIcon? icon = null, bool danger = false)
+    /// <summary>Paints a box, a button or anything else with corners.</summary>
+    public static void Plate(ImDrawListPtr list, Vector2 min, Vector2 max, Skin skin)
     {
-        var (back, hover, text) = primary ? (Accent, AccentHover, OnAccent) : danger ? (Red, RedHover, White) : (Control, ControlHover, Text);
-        bool clicked;
-        using (ImRaii.PushColor(ImGuiCol.Button, back))
-        using (ImRaii.PushColor(ImGuiCol.ButtonHovered, hover))
-        using (ImRaii.PushColor(ImGuiCol.ButtonActive, back))
-            clicked = ImGui.Button("##" + label, size);
+        var round = skin.Round * Scale;
+        var ink = new Vector2(Pixels(2));
+        var line = Pixels(1);
+        list.AddRectFilled(min, max, ImGui.GetColorU32(Ink), round);
+        Fill(list, min + ink, max - ink, skin.Top, skin.Bottom, round - ink.X);
+        list.AddRect(min + ink + new Vector2(line / 2), max - ink - new Vector2(line / 2), ImGui.GetColorU32(skin.Edge), round - ink.X, ImDrawFlags.None, line);
+    }
 
+    /// <summary>A rectangle that changes its colour from top to bottom.</summary>
+    public static void Fill(ImDrawListPtr list, Vector2 min, Vector2 max, Vector4 top, Vector4 bottom, float round)
+    {
+        var from = list.VtxBuffer.Size;
+        list.AddRectFilled(min, max, ImGui.GetColorU32(Vector4.One), round);
+        Shade(list, from, min.Y, max.Y, top, bottom);
+    }
+
+    public static void FillCircle(ImDrawListPtr list, Vector2 center, float radius, Vector4 top, Vector4 bottom)
+    {
+        var from = list.VtxBuffer.Size;
+        list.AddCircleFilled(center, radius, ImGui.GetColorU32(Vector4.One), 40);
+        Shade(list, from, center.Y - radius, center.Y + radius, top, bottom);
+    }
+
+    /// <summary>A line thickness in whole pixels, at least one.</summary>
+    public static float Pixels(float size) => Math.Max(1, MathF.Round(size * Scale));
+
+    /// <summary>ImGui can only fill round shapes with one colour, so the corners that were just added get theirs here. Their transparency stays: it smooths the edge.</summary>
+    private static unsafe void Shade(ImDrawListPtr list, int from, float y0, float y1, Vector4 top, Vector4 bottom)
+    {
+        var corners = list.VtxBuffer.Data;
+        for (var i = from; i < list.VtxBuffer.Size; i++)
+        {
+            var color = Vector4.Lerp(top, bottom, Math.Clamp((corners[i].Pos.Y - y0) / (y1 - y0), 0, 1));
+            corners[i].Col = (corners[i].Col & 0xff000000) | (ImGui.ColorConvertFloat4ToU32(color) & 0x00ffffff);
+        }
+    }
+
+    public static bool Button(string label, Vector2 size, bool primary = false, FontAwesomeIcon? icon = null, bool danger = false, Pic? pic = null, bool light = false)
+    {
+        var (skin, text) = primary || danger ? (Primary, White) : light ? (Light, Control) : (Plain, Text);
+        var clicked = ImGui.InvisibleButton("##" + label, size);
         var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+        var list = ImGui.GetWindowDrawList();
+        Plate(list, min, max, ImGui.IsItemActive() ? Mix(skin, Ink, .18f) : ImGui.IsItemHovered() ? Mix(skin, light ? Violet : White, .16f) : skin);
+        using var font = StrongFont();
         var text1 = label.Split("##")[0];
-        var iconWidth = icon == null ? 0 : (ImGui.GetTextLineHeight() * 1.45f);
+        var line = ImGui.GetTextLineHeight();
+        var iconWidth = icon == null && pic == null ? 0 : line * 1.45f;
         var textSize = ImGui.CalcTextSize(text1);
-        var start = new Vector2((min.X + max.X - textSize.X - iconWidth) / 2, (min.Y + max.Y - textSize.Y) / 2);
-        if (icon is { } i)
-            Icon(i, start + new Vector2(ImGui.GetTextLineHeight() * .5f, textSize.Y / 2), text);
-        ImGui.GetWindowDrawList().AddText(start + new Vector2(iconWidth, 0), ImGui.GetColorU32(text), text1);
+        var start = new Vector2(MathF.Round((min.X + max.X - textSize.X - iconWidth) / 2), MathF.Round((min.Y + max.Y - textSize.Y) / 2));
+        if (pic is { } p)
+            Art.DrawCentered(list, p, start + new Vector2(line * .5f, textSize.Y / 2), line * 1.3f);
+        else if (icon is { } i)
+            Icon(i, start + new Vector2(line * .5f, textSize.Y / 2), text);
+        list.AddText(start + new Vector2(iconWidth, 0), ImGui.GetColorU32(text), text1);
         return clicked;
     }
 
+    public static Skin Mix(Skin skin, Vector4 with, float part) => skin with { Top = Vector4.Lerp(skin.Top, with, part), Bottom = Vector4.Lerp(skin.Bottom, with, part) };
+
     /// <summary>Width a button needs for its text.</summary>
-    public static float WidthOf(string label, bool icon = false) =>
-        ImGui.CalcTextSize(label.Split("##")[0]).X + (32 * Scale) + (icon ? ImGui.GetTextLineHeight() * 1.45f : 0);
+    public static float WidthOf(string label, bool icon = false)
+    {
+        using var font = StrongFont();
+        return MathF.Ceiling(ImGui.CalcTextSize(label.Split("##")[0]).X + (32 * Scale) + (icon ? ImGui.GetTextLineHeight() * 1.45f : 0));
+    }
 
     public static void Icon(FontAwesomeIcon icon, Vector2 center, Vector4 color)
     {
@@ -224,7 +321,7 @@ public static class Ui
     {
         size *= Scale;
         var at = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddRectFilled(at, at + new Vector2(size), ImGui.GetColorU32(color), 8 * Scale);
+        Plate(ImGui.GetWindowDrawList(), at, at + new Vector2(size), new Skin(Vector4.Lerp(color, White, .18f), color, Vector4.Lerp(color, White, .45f), 9));
         Icon(icon, at + new Vector2(size / 2), White);
         ImGui.Dummy(new Vector2(size));
         ImGui.SameLine();
@@ -235,9 +332,11 @@ public static class Ui
         var size = new Vector2(ImGui.GetContentRegionAvail().X, height * Scale);
         var at = ImGui.GetCursorScreenPos();
         var list = ImGui.GetWindowDrawList();
-        list.AddRectFilled(at, at + size, ImGui.GetColorU32(Control), size.Y / 2);
+        var ink = new Vector2(Pixels(2));
+        list.AddRectFilled(at, at + size, ImGui.GetColorU32(Ink), size.Y / 2);
+        list.AddRectFilled(at + ink, at + size - ink, ImGui.GetColorU32(TitleBar), (size.Y / 2) - ink.X);
         if (part > 0)
-            list.AddRectFilled(at, at + new Vector2(Math.Max(size.Y, size.X * Math.Min(1, part)), size.Y), ImGui.GetColorU32(Accent), size.Y / 2);
+            Fill(list, at + ink, at + new Vector2(Math.Max(size.Y, size.X * Math.Min(1, part)), size.Y) - ink, Rgb(0xff8a78), Red, (size.Y / 2) - ink.X);
         ImGui.Dummy(size);
     }
 
@@ -246,6 +345,7 @@ public static class Ui
         if (text.Length == 0 || !ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             return;
         using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Size(12, 10));
+        using var light = ImRaii.PushColor(ImGuiCol.Text, Text); // the box under the mouse may have dark text
         using var tooltip = ImRaii.Tooltip();
         using var wrap = ImRaii.TextWrapPos(350 * Scale);
         ImGui.TextUnformatted(text);
@@ -262,7 +362,7 @@ public static class Ui
         return text[..length].TrimEnd() + "...";
     }
 
-    private static Vector4 Rgb(uint c) => new((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, 1);
+    public static Vector4 Rgb(uint c) => new((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, 1);
 
     private sealed class Nothing : IDisposable
     {

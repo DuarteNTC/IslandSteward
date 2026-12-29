@@ -1,7 +1,6 @@
 using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
 using IslandSteward.Planning;
 
@@ -27,7 +26,7 @@ public sealed class QuestionBox
         var right = ImGui.GetCursorPosX() + (Width * Ui.Scale);
         using var wrap = ImRaii.TextWrapPos(right);
         var plants = question.Kind == SpendKind.Plants;
-        Head(plants ? FontAwesomeIcon.Seedling : FontAwesomeIcon.Coins, plants ? Ui.Green : Ui.Gold, question.Title,
+        Head(plants ? Pic.Crops : question.Kind == SpendKind.Granaries ? Pic.Granary : Pic.Cowries, question.Title,
             plants ? "Your crafts need none of the plants that are removed. What was growing there is lost." : $"This costs {question.Total:N0} of your {question.Have:N0} seafarer's cowries.");
 
         ImGui.Spacing();
@@ -63,13 +62,13 @@ public sealed class QuestionBox
             answer(true, this.never);
     }
 
-    private static void Head(FontAwesomeIcon icon, Vector4 color, string title, string text)
+    private static void Head(Pic pic, string title, string text)
     {
-        Ui.Tile(icon, color, 40);
+        Art.Item(pic, 52 * Ui.Scale);
         using (ImRaii.Group())
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 2)))
         {
-            using (Ui.HeadingFont())
+            using (Ui.SectionFont())
                 ImGui.TextUnformatted(title);
             using (ImRaii.PushColor(ImGuiCol.Text, Ui.Muted))
                 ImGui.TextUnformatted(text);

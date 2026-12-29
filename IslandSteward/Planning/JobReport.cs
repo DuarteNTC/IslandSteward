@@ -13,12 +13,15 @@ public sealed class StepReport
     public StepState State { get; set; }
 
     public List<string> Lines { get; set; } = [];
+
+    /// <summary>Why there was nothing to do. Null if the step did something.</summary>
+    public string? Idle { get; set; }
 }
 
 /// <summary>What one job did, step by step. Saved, so the player can read it later.</summary>
 public sealed class JobReport
 {
-    private const int MaxLines = 60;
+    private const int MaxLines = 60, ToldLines = 3, ShortJob = 2;
 
     public string Name { get; set; } = string.Empty;
 
@@ -37,6 +40,15 @@ public sealed class JobReport
 
     public bool Stopped => this.Steps.Any(s => s.State == StepState.Stopped);
 
+    /// <summary>Why the whole job had nothing to do. Null if any step did something or failed.</summary>
+    public string? Idle => this.Steps.Count > 0 && this.Steps.All(s => s is { State: StepState.Done, Idle: not null }) ? string.Join("\n", this.Steps.Select(s => s.Idle)) : null;
+
+    /// <summary>
+    /// What the player should read without opening the log: why there was nothing to do, or else the last sentences of a short job.
+    /// A job with many steps only has its summary.
+    /// </summary>
+    public string Told => this.Idle ?? string.Join("\n", this.Steps.Count > ShortJob ? [] : this.Steps.SelectMany(s => s.Lines).TakeLast(ToldLines));
+
     private StepReport? Current => this.Steps.Find(s => s.State == StepState.Running);
 
     /// <summary>Replaces the steps by the parts of the job. Nothing has been done before that.</summary>
@@ -50,6 +62,13 @@ public sealed class JobReport
             step.Lines.Add(line);
     }
 
+    /// <summary>The current step has nothing to do.</summary>
+    public void MarkIdle(string reason)
+    {
+        if (this.Current is { } step)
+            step.Idle = reason;
+    }
+
     /// <summary>Ends the current step. A step that is over already is left as it is.</summary>
     public void EndStep(StepState state)
     {
@@ -61,7 +80,9 @@ public sealed class JobReport
     public string Summary()
     {
         var parts = new List<string>();
-        if (this.Steps.Count > 1)
+        if (this.Idle != null)
+            parts.Add("nothing to do");
+        else if (this.Steps.Count > 1)
             parts.Add($"{this.Steps.Count(s => s.State == StepState.Done)} of {this.Steps.Count} steps done");
         if (this.Problems > 0)
             parts.Add(this.Problems == 1 ? "1 problem" : $"{this.Problems} problems");
@@ -73,6 +94,7 @@ public sealed class JobReport
             parts.Add(c < 0 ? $"{-c:N0} cowries spent" : $"{c:N0} cowries earned");
         if (this.Exp is > 0)
             parts.Add($"{this.Exp:N0} EXP earned");
-        return string.Join(", ", parts);
+        var text = string.Join(", ", parts);
+        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
     }
 }

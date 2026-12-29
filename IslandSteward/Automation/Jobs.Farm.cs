@@ -29,6 +29,13 @@ public sealed partial class Jobs
         if (goals.Count == 0)
             throw new JobException("Pick an item to farm first.");
 
+        const string Reached = "Every item you picked has reached its goal.";
+        if (Left().Count == 0)
+        {
+            runner.Nothing(Reached);
+            return;
+        }
+
         await this.TellGathered(goals.Keys, async () =>
         {
             var closed = new HashSet<string>();
@@ -63,7 +70,7 @@ public sealed partial class Jobs
             if (onLand.Count < rest.Count)
                 throw new JobException("No open route is left for " + string.Join(", ", rest.Keys.Except(onLand.Keys).Select(Planner.Short)) + (config.Fly ? "." : ". Flying is turned off in the settings, and the routes under water need it."));
         });
-        runner.Say("Every item you picked has reached its goal.");
+        runner.Say(Reached);
 
         Dictionary<string, int> Left() => goals.Select(g => (g.Key, Count: g.Value - GameActions.Count(tracker.Data.Item(g.Key).Id))).Where(g => g.Count > 0).ToDictionary(g => g.Key, g => g.Count);
     }

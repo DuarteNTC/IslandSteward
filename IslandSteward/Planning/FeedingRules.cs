@@ -25,6 +25,10 @@ public static class FeedingRules
     public static bool ShouldFeed(int food, int mood, bool cared, int bestMood = 2) =>
         !cared && food <= CanEat && (food <= SoonHungry || mood < bestMood);
 
+    /// <summary>In how many hours <see cref="ShouldFeed"/> says yes if nothing else changes. 0 if it does now, null in paid care.</summary>
+    public static int? HoursToFeed(int food, int mood, bool cared, int bestMood = 2) =>
+        cared ? null : Math.Max(0, food - (mood < bestMood ? CanEat : SoonHungry));
+
     /// <summary>
     /// Who eats now, and what. Better food that is there goes to the animals in the best mood, because Sweetfeed would lower it.
     /// Everyone else gets Sweetfeed, also if there is none yet, because it can be made from apples.

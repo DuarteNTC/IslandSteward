@@ -10,9 +10,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../IslandSteward/Data/*.cs;../../IslandSteward/Planning/*.cs;../../IslandSteward/Game/IslandSnapshot.cs" />
-    <Compile Include="../../IslandSteward/Windows/Dashboard*.cs;../../IslandSteward/Windows/Ui.cs;../../IslandSteward/Windows/QuestionBox.cs;../../IslandSteward/Windows/IDashboardHost.cs" />
+    <Compile Include="../../IslandSteward/Windows/Dashboard*.cs;../../IslandSteward/Windows/Ui.cs;../../IslandSteward/Windows/Art.cs;../../IslandSteward/Windows/QuestionBox.cs;../../IslandSteward/Windows/IDashboardHost.cs" />
     <EmbeddedResource Include="../../IslandSteward/Data/*.json" LogicalName="%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../images/logo.png" LogicalName="logo.png" />
+    <EmbeddedResource Include="../../images/art.png;../../images/art.json" LogicalName="%(Filename)%(Extension)" />
+    <None Include="../../images/fonts/*.ttf" LinkBase="fonts" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="Dalamud" HintPath="$(DalamudLibPath)Dalamud.dll" Private="false" />
     <Reference Include="Dalamud.Bindings.ImGui" HintPath="$(DalamudLibPath)Dalamud.Bindings.ImGui.dll" Private="false" />
     <Reference Include="Dalamud.Bindings.ImPlot" HintPath="$(DalamudLibPath)Dalamud.Bindings.ImPlot.dll" Private="false" />

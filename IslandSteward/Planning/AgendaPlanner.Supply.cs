@@ -46,6 +46,7 @@ public sealed partial class AgendaPlanner
     {
         var uses = this.UsesByMaterial(c, days);
         var fixes = this.FixCrops(c, days);
+        var shared = this.SharePlots(c, days, fixes);
         var lines = new List<SupplyLine>();
         foreach (var name in uses.Keys.Union(c.Reserved.Keys))
         {
@@ -64,7 +65,7 @@ public sealed partial class AgendaPlanner
             lines.Add(source switch
             {
                 SourceKind.Gather => this.GatherLine(c, item, lacking, needed),
-                SourceKind.Crop => this.CropLine(c, item, lacking, needed, gaps, missing, [.. fixes.Where(f => f.New.Crop == name)]),
+                SourceKind.Crop => this.CropLine(c, item, lacking, needed, missing, [.. shared.Where(x => x.Crop.Crop == name)], [.. fixes.Where(f => f.New.Crop == name)]),
                 SourceKind.Animal => AnimalLine(c, item, lacking, needed, shortAt, missing),
                 _ => this.GranaryLine(c, item, lacking, needed, shortAt, missing, granaries),
             });
@@ -145,7 +146,7 @@ public sealed partial class AgendaPlanner
         return new(item.Name, item.Id, SourceKind.Gather, lacking, lacking, needed, open ? SupplyState.DoNow : SupplyState.Closed, text, 0, [], 0);
     }
 
-    private SupplyLine CropLine(Context c, ItemInfo item, int lacking, DateTime needed, List<(DateTime At, int Count)> gaps, int missing, List<CropFix> fixes)
+    private SupplyLine CropLine(Context c, ItemInfo item, int lacking, DateTime needed, int missing, List<PlotStep> steps, List<CropFix> fixes)
     {
         var growing = this.Growing(c, item.Name);
         SupplyLine Line(SupplyState state, string text, int plots) => new(item.Name, item.Id, SourceKind.Crop, lacking, missing, needed, state, text, plots, [], 0);
@@ -159,22 +160,21 @@ public sealed partial class AgendaPlanner
             return Line(SupplyState.Replace, $"The craft of {When(fixes[0].Saves)} would lack it. \"Fix crops\" removes {old}, which you have too much of, and sows {Planner.Short(item.Name)} there. That works until {When(fixes[0].SowBy)}.", Plots(missing));
         }
 
-        // The first plot has to be sown two days before the first craft that lacks something, the next one before the first craft that lacks more, and so on.
-        var plots = Plots(missing);
-        var free = CropClock.FreeAt(c.Snapshot, c.Now).Order().ToList();
-        if (free.Count < plots)
-            return Line(SupplyState.TooLate, "Your cropland is too small for it.", plots);
-        var steps = Enumerable.Range(1, plots).Select(n => (Free: free[n - 1], SowBy: gaps.First(g => Plots(g.Count) >= n).At.AddHours(-CropClock.GrowHours))).ToList();
-        var late = steps.Where(x => x.Free > x.SowBy).ToList();
-        var empty = Math.Min(plots, free.Count(t => t <= c.Now));
+        var plots = steps.Count;
+        if (steps.Any(x => x.Free == DateTime.MaxValue))
+            return Line(SupplyState.TooLate, "You have no plot for it.", plots);
+        var late = steps.Where(x => x.Late).ToList();
+        var now = steps.Count(x => x.Free <= c.Now);
         if (late.Count == 0)
         {
-            return empty > 0 ? Line(SupplyState.DoNow, $"Sow {Count(empty, "plot")} now, by {When(steps[0].SowBy)} at the latest{(empty < plots ? $", and {plots - empty} more after the next harvest" : string.Empty)}.", plots)
-                : Line(SupplyState.Later, $"Nothing to do yet, every plot is in use. The next one is ripe by {When(free[0])}. Then sow {Count(plots, "plot")}, by {When(steps[0].SowBy)} at the latest.", plots);
+            if (now > 0)
+                return Line(SupplyState.DoNow, $"Sow {Count(now, "plot")} now, by {When(steps[0].SowBy)} at the latest{(now < plots ? $", and {plots - now} more after the next harvest" : string.Empty)}.", plots);
+            var others = CropClock.FreeAt(c.Snapshot, c.Now).Where((at, plot) => at <= c.Now && !c.Snapshot.Crops[plot].Cared).Any();
+            return Line(SupplyState.Later, $"Nothing to do yet, {(others ? "the free plots are for plants that are needed sooner" : "every plot is in use")}. The next one for it is ripe by {When(steps[0].Free)}. Then sow {Count(plots, "plot")}, by {When(steps[0].SowBy)} at the latest.", plots);
         }
 
         var first = late[0];
-        var text = $"The craft of {When(first.SowBy.AddHours(CropClock.GrowHours))} would lack it: it takes two days to grow, and no plot is free before {When(first.Free)}.";
+        var text = $"The craft of {When(first.SowBy.AddHours(CropClock.GrowHours))} would lack it: it takes two days to grow, and no plot is free for it before {When(first.Free)}.";
         return Line(SupplyState.TooLate, $"{text} Crafts after that still get it. You can swap that one in the agenda.", plots);
     }
 

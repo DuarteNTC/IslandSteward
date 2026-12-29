@@ -18,7 +18,7 @@ public sealed partial class Dashboard
 
     private void DrawWorkshops()
     {
-        Ui.Title("Workshops");
+        Header(Pic.Workshop, "Workshops", "What your workshops make, and what it earns.");
         this.DrawWeek();
         if (host.Agenda is not { } plan)
             return;
@@ -45,13 +45,15 @@ public sealed partial class Dashboard
     private void DrawAgendaTable(List<PlannedDay> days)
     {
         var count = days.Max(d => d.Workshops.Count);
-        using var table = ImRaii.Table("agenda", count + 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+        var narrow = ImGui.GetContentRegionAvail().X < (150 + (110 * count)) * Ui.Scale;
+        using var table = ImRaii.Table(narrow ? "agendanarrow" : "agenda", (narrow ? 1 : count) + 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
         if (!table)
             return;
+        string Hours(PlannedDay day, int workshop) => string.Join("\n", day.Workshops[workshop].Select(s => $"{day.Start.AddHours(s.Hour).ToLocalTime().ToString("HH:mm", English)}  {host.Workshops.Crafts[s.Craft - 1].Name}"));
 
-        ImGui.TableSetupColumn("Day", ImGuiTableColumnFlags.WidthFixed, 74 * Ui.Scale);
-        for (var w = 0; w < count; w++)
-            ImGui.TableSetupColumn($"Workshop {w + 1}", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Day", ImGuiTableColumnFlags.WidthFixed, 82 * Ui.Scale);
+        for (var w = 0; w < (narrow ? 1 : count); w++)
+            ImGui.TableSetupColumn(narrow ? "Crafts" : $"Workshop {w + 1}", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Cowries", ImGuiTableColumnFlags.WidthFixed, 62 * Ui.Scale);
         ImGui.TableHeadersRow();
         foreach (var day in days)
@@ -62,11 +64,18 @@ public sealed partial class Dashboard
                 Ui.Note("In agenda", Ui.Good);
             for (var w = 0; w < count; w++)
             {
-                ImGui.TableNextColumn();
+                if (w == 0 || !narrow)
+                    ImGui.TableNextColumn();
                 if (day.Rest)
-                    ImGui.TextDisabled(w == 0 ? "Rest day" : string.Empty);
-                else
-                    ImGui.TextWrapped(string.Join("\n", day.Workshops[w].Select(s => $"{day.Start.AddHours(s.Hour).ToLocalTime():HH:mm}  {host.Workshops.Crafts[s.Craft - 1].Name}")));
+                {
+                    if (w == 0)
+                        ImGui.TextDisabled("Rest day");
+                    continue;
+                }
+
+                if (narrow)
+                    Ui.Strong($"Workshop {w + 1}");
+                ImGui.TextWrapped(Hours(day, w));
             }
 
             ImGui.TableNextColumn();
@@ -76,7 +85,7 @@ public sealed partial class Dashboard
 
     private void DrawShopping()
     {
-        Ui.Title("Shopping list");
+        Header(Pic.List, "Shopping list", "What the planned crafts and your goals still need.");
         this.DrawMissing(true);
         if (host.Agenda is { Supply.Count: > 0 } plan)
             Ui.Panel("needs", () => this.DrawSupply(plan));
@@ -142,21 +151,34 @@ public sealed partial class Dashboard
     private void DrawSupply(AgendaPlan plan)
     {
         Ui.Heading("Item by item");
-        using var table = ImRaii.Table("needs", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
+        var narrow = ImGui.GetContentRegionAvail().X < 520 * Ui.Scale;
+        using var table = ImRaii.Table(narrow ? "needsnarrow" : "needs", narrow ? 2 : 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
         if (!table)
             return;
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1);
-        ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, 62 * Ui.Scale);
-        ImGui.TableSetupColumn("How to get it", ImGuiTableColumnFlags.WidthStretch, 2.2f);
-        ImGui.TableSetupColumn("Needed", ImGuiTableColumnFlags.WidthFixed, 80 * Ui.Scale);
+        if (!narrow)
+            ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, 62 * Ui.Scale);
+        ImGui.TableSetupColumn("How to get it", ImGuiTableColumnFlags.WidthStretch, narrow ? 1.7f : 2.2f);
+        if (!narrow)
+            ImGui.TableSetupColumn("Needed", ImGuiTableColumnFlags.WidthFixed, 80 * Ui.Scale);
         ImGui.TableHeadersRow();
         foreach (var line in plan.Supply)
         {
+            var needed = line.Needed == DateTime.MaxValue ? "Building" : line.Needed.ToLocalTime().ToString("ddd d MMM", English);
             ImGui.TableNextColumn();
             this.ItemIcon(line.Id);
             ImGui.TextWrapped(line.Item);
-            ImGui.TableNextColumn();
-            ImGui.TextColored(Ui.Accent, $"{line.Lacking}");
+            if (narrow)
+            {
+                ImGui.TextColored(Ui.Accent, $"{line.Lacking} missing");
+                Ui.Note(line.Needed == DateTime.MaxValue ? "For a building" : $"For {needed}");
+            }
+            else
+            {
+                ImGui.TableNextColumn();
+                ImGui.TextColored(Ui.Accent, $"{line.Lacking}");
+            }
+
             ImGui.TableNextColumn();
             var (word, color) = line.State switch
             {
@@ -171,8 +193,10 @@ public sealed partial class Dashboard
             ImGui.TextWrapped(line.Text);
             if (line.Catch.Count > 0)
                 this.DrawCatch(line);
+            if (narrow)
+                continue;
             ImGui.TableNextColumn();
-            ImGui.Text(line.Needed == DateTime.MaxValue ? "Building" : line.Needed.ToLocalTime().ToString("ddd d MMM", English));
+            ImGui.Text(needed);
         }
     }
 
@@ -219,8 +243,7 @@ public sealed partial class Dashboard
     private void DrawGoals()
     {
         var s = this.Snapshot;
-        Ui.Title(s.Rank < Planner.MaxRank ? $"Rank {s.Rank}, about {this.Plan.Forecast.Sum(f => f.Days):0} days to rank {Planner.MaxRank}" : "You reached the highest rank");
-        Ui.Note($"Vision: {this.Plan.Vision}. {this.Plan.Objective}");
+        Header(Pic.Goals, s.Rank < Planner.MaxRank ? $"Rank {s.Rank}, about {this.Plan.Forecast.Sum(f => f.Days):0} days to rank {Planner.MaxRank}" : "You reached the highest rank", $"Vision: {this.Plan.Vision}. {this.Plan.Objective}");
         if (this.Plan.Advice.Count > 0)
         {
             Ui.Panel("advice", () =>
@@ -332,7 +355,7 @@ public sealed partial class Dashboard
     private void DrawIsland()
     {
         var s = this.Snapshot;
-        Ui.Title("My island");
+        Header(Pic.Island, "My island", "How everything stands, as the plugin read it.");
         Ui.Panel("buildings", () =>
         {
             Ui.Heading("Buildings");
@@ -371,7 +394,7 @@ public sealed partial class Dashboard
             using var table = ImRaii.Table("crops", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH);
             if (!table)
                 return;
-            foreach (var (row, plots, state) in Chores.Cropland(s, DateTime.UtcNow))
+            foreach (var (row, plots, state) in Chores.Cropland(s, host.UtcNow))
                 Line($"{plots} x {host.Data.Crops.GetValueOrDefault(row, "Unknown")}", state);
 
             if (s.Crops.Any(c => c.Type == 0))
@@ -411,8 +434,7 @@ public sealed partial class Dashboard
     {
         if (this.Busy == false && host.NewReport)
             host.Dismiss();
-        Ui.Title("History");
-        Ui.Note("What the plugin did, the newest first.");
+        Header(Pic.History, "History", "What the plugin did, the newest first.");
         if (host.Reports.Count == 0)
             Ui.Panel("none", () => Ui.Note("Nothing yet."));
         for (var i = 0; i < host.Reports.Count; i++)
@@ -448,7 +470,7 @@ public sealed partial class Dashboard
         {
             var (icon, color) = step.State switch
             {
-                StepState.Done => (FontAwesomeIcon.Check, Ui.Good),
+                StepState.Done => (FontAwesomeIcon.Check, step.Idle == null ? Ui.Good : Ui.Muted),
                 StepState.Problem => (FontAwesomeIcon.ExclamationTriangle, Ui.Warn),
                 StepState.Running => (FontAwesomeIcon.Running, Ui.Accent),
                 StepState.Stopped => (FontAwesomeIcon.Stop, Ui.Muted),

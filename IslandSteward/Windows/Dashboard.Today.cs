@@ -12,7 +12,7 @@ namespace IslandSteward.Windows;
 
 public sealed partial class Dashboard
 {
-    private const float CardWidth = 165, DayWidth = 92, DayHeight = 112;
+    private const float CardWidth = 160, DayWidth = 92, DayHeight = 112;
     private static readonly CultureInfo English = CultureInfo.InvariantCulture;
 
     /// <summary>The week the strip shows: 0 this one, 1 the next, null = the plugin chooses.</summary>
@@ -20,30 +20,33 @@ public sealed partial class Dashboard
 
     private void DrawToday()
     {
-        var gather = Chores.MissingToGather(host.Agenda).Count > 0;
-        var things = this.chores.Sum(c => c.Tasks) + (gather ? 1 : 0);
-        var label = "Do everything";
-        var button = new Vector2(Ui.WidthOf(label, true) + (24 * Ui.Scale), 48 * Ui.Scale);
-        var top = ImGui.GetCursorPosY();
-        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
-        using (ImRaii.TextWrapPos(right - button.X - (14 * Ui.Scale)))
-        using (ImRaii.Group())
+        DrawSky(290);
+        this.DrawDesk(this.OpenThings());
+        this.DrawCards();
+        this.DrawWeekStrip();
+        if (host.Agenda?.Supply.Any(l => l.State is SupplyState.DoNow or SupplyState.Replace or SupplyState.TooLate) == true)
+            this.DrawMissing(false);
+        this.DrawYourself();
+    }
+
+    /// <summary>What needs doing now, in a word each.</summary>
+    private List<string> OpenThings()
+    {
+        var things = new List<string>();
+        foreach (var chore in this.chores.Where(c => c.Tasks > 0))
         {
-            using (Ui.TitleFont())
-                ImGui.TextUnformatted(things == 0 ? "Your island is all set for now" : $"Your island needs {things} {(things == 1 ? "thing" : "things")} today");
-            using (ImRaii.PushColor(ImGuiCol.Text, Ui.Muted))
-                ImGui.TextUnformatted(things == 0 ? "You can still pick something below." : "Do them all at once, or pick one below.");
+            things.AddRange(chore.Kind switch
+            {
+                ChoreKind.Animals => chore.Tasks > 1 ? ["feeding", "leavings"] : ["animals"],
+                ChoreKind.Crops => ["crops"],
+                ChoreKind.Buildings => ["buildings"],
+                _ => ["granaries"],
+            });
         }
 
-        var bottom = ImGui.GetCursorPosY();
-        ImGui.SetCursorPos(new Vector2(right - button.X, top));
-        this.JobButton(JobKind.Everything, label, button, true, FontAwesomeIcon.Play);
-        ImGui.SetCursorPosY(Math.Max(bottom, ImGui.GetCursorPosY()) + (4 * Ui.Scale));
-
-        this.DrawCards();
-        this.DrawWeek();
-        this.DrawMissing(false);
-        this.DrawYourself();
+        if (Chores.MissingToGather(host.Agenda).Count > 0)
+            things.Add("gathering");
+        return things;
     }
 
     private void DrawCards()
@@ -57,30 +60,77 @@ public sealed partial class Dashboard
             var chore = this.chores[i];
             if (i % columns != 0)
                 ImGui.SameLine();
-            var (icon, color, job) = chore.Kind switch
+            var (pic, job) = chore.Kind switch
             {
-                ChoreKind.Animals => (FontAwesomeIcon.Paw, Ui.Orange, JobKind.Animals),
-                ChoreKind.Crops => (FontAwesomeIcon.Seedling, Ui.Green, JobKind.Crops),
-                ChoreKind.Buildings => (FontAwesomeIcon.Hammer, Ui.Violet, JobKind.Buildings),
-                _ => (FontAwesomeIcon.Warehouse, Ui.Gold, JobKind.Granaries),
+                ChoreKind.Animals => (Pic.Pasture, JobKind.Animals),
+                ChoreKind.Crops => (Pic.Crops, JobKind.Crops),
+                ChoreKind.Buildings => (Pic.Workshop, JobKind.Buildings),
+                _ => (Pic.Granary, JobKind.Granaries),
             };
             Ui.Box("card" + chore.Kind, "cards", each, Ui.Card, () =>
             {
                 var at = ImGui.GetCursorPosY();
-                Ui.Tile(icon, color, 34);
-                ImGui.SetCursorPosY(at + (((34 * Ui.Scale) - ImGui.GetTextLineHeight()) / 2));
-                ImGui.Text(chore.Kind.ToString());
-                ImGui.SetCursorPosY(at + (44 * Ui.Scale));
-                using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 3)))
-                using (ImRaii.PushColor(ImGuiCol.Text, Ui.Muted, chore.Tasks == 0))
-                    Ui.Heading(chore.Headline);
+                Art.Item(pic, 46 * Ui.Scale);
+                using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 0)))
+                using (ImRaii.Group())
+                {
+                    Ui.Note(chore.Kind.ToString());
+                    using (ImRaii.PushColor(ImGuiCol.Text, Ui.Accent, chore.Tasks > 0))
+                        Ui.Heading(chore.Headline);
+                }
+
+                ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), at + (46 * Ui.Scale)) + (4 * Ui.Scale));
                 Ui.Note(chore.Detail);
-                var height = 38 * Ui.Scale;
+                var height = 36 * Ui.Scale;
                 Ui.ToBottom("cards", height);
                 this.JobButton(chore.Action == Chores.FixCrops ? JobKind.FixCrops : job, chore.Action, new Vector2(ImGui.GetContentRegionAvail().X, height));
             });
         }
     }
+
+    /// <summary>What the workshops earn, in one line. The days are on the Workshops page.</summary>
+    private void DrawWeekStrip() => Ui.Panel("strip", () =>
+    {
+        if (host.Agenda is not { } plan)
+        {
+            Ui.Note(host.Calculating ? "Working out the best crafts for your workshops..." : "There is no workshop plan to show yet.");
+            return;
+        }
+
+        var season = plan.Days[0].Season;
+        var open = plan.Days.Where(d => d is { Rest: false, Existing: false, Value: > 0 }).ToList();
+        var later = open.Count == 0 ? $"Next week is planned too: about {plan.NextWeek:N0}."
+            : open.All(d => d.Season > season) ? $"Next week could earn about {plan.NextWeek:N0}. Its days are still open." : $"{open.Count} {(open.Count == 1 ? "day is" : "days are")} still open.";
+        var top = ImGui.GetCursorPosY();
+        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        var height = 38 * Ui.Scale;
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var (week, use) = (Ui.WidthOf("Open the week"), open.Count > 0 ? Ui.WidthOf("Use this plan") : 0);
+        var buttons = week + (use > 0 ? use + gap : 0);
+        var below = ImGui.GetContentRegionAvail().X - buttons < 300 * Ui.Scale; // too narrow to have the buttons beside the text
+        Art.Item(Pic.Cowries, 46 * Ui.Scale);
+        using (ImRaii.Group())
+        using (ImRaii.TextWrapPos(below ? right : right - buttons - gap))
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 1)))
+        {
+            using (Ui.HeadingFont())
+                ImGui.TextUnformatted(plan.ThisWeek > 0 ? $"The workshops earn about {plan.ThisWeek:N0} cowries this week" : "The workshops are done for this week");
+            using (ImRaii.PushColor(ImGuiCol.Text, Ui.Muted))
+                ImGui.TextUnformatted(later);
+        }
+
+        var bottom = Math.Max(ImGui.GetCursorPosY(), top + (46 * Ui.Scale) + ImGui.GetStyle().ItemSpacing.Y);
+        ImGui.SetCursorPos(below ? new Vector2(ImGui.GetCursorPosX(), bottom) : new Vector2(right - buttons, top + (4 * Ui.Scale)));
+        if (use > 0)
+        {
+            this.JobButton(JobKind.Agenda, "Use this plan", new Vector2(use, height), true);
+            ImGui.SameLine();
+        }
+
+        if (Ui.Button("Open the week", new Vector2(week, height)))
+            this.Current = Page.Workshops;
+        ImGui.SetCursorPosY(Math.Max(bottom, ImGui.GetCursorPosY()));
+    });
 
     private void DrawWeek()
     {
@@ -96,7 +146,7 @@ public sealed partial class Dashboard
         var days = plan.Days.Where(d => d.Season == season + shown).ToList();
         Ui.Panel("week", () =>
         {
-            Ui.Heading(shown == 0 ? $"The rest of this week earns about {plan.ThisWeek:N0} cowries" : $"Next week could earn about {plan.NextWeek:N0} cowries");
+            Ui.Heading(shown == 0 ? $"The rest of this week earns about {plan.ThisWeek:N0} cowries" : $"Next week {(days.Any(d => d is { Rest: false, Existing: false, Value: > 0 }) ? "could earn" : "earns")} about {plan.NextWeek:N0} cowries");
             if (Choice("This week", shown == 0))
                 this.week = 0;
             ImGui.SameLine(0, 6 * Ui.Scale);
@@ -144,22 +194,18 @@ public sealed partial class Dashboard
 
     private void DrawDay(PlannedDay day, Vector2 size, bool best)
     {
-        var (back, hover, text) = day.Rest ? (Ui.Side, Ui.Side, Ui.Muted) : best ? (Ui.Accent, Ui.AccentHover, Ui.OnAccent) : (Ui.Raised, Ui.Control, Ui.Text);
-        using (ImRaii.PushColor(ImGuiCol.Button, back))
-        using (ImRaii.PushColor(ImGuiCol.ButtonHovered, hover))
-        using (ImRaii.PushColor(ImGuiCol.ButtonActive, back))
-        {
-            if (ImGui.Button($"##day{day.Season}-{day.Day}", size) && !day.Rest)
-                this.Current = Page.Workshops;
-        }
-
+        var (skin, text) = day.Rest ? (Ui.Unpicked, Ui.Muted) : best ? (Ui.Golden, Ui.OnAccent) : (Ui.Picked, Ui.Text);
+        if (ImGui.InvisibleButton($"##day{day.Season}-{day.Day}", size) && !day.Rest)
+            this.Current = Page.Workshops;
         var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         var list = ImGui.GetWindowDrawList();
+        Ui.Plate(list, min, max, ImGui.IsItemHovered() && !day.Rest ? Ui.Mix(skin, Ui.White, .16f) : skin);
         var color = ImGui.GetColorU32(text);
         var line = ImGui.GetTextLineHeight();
         var padding = 9 * Ui.Scale;
         var inner = size.X - (padding * 2);
-        list.AddText(min + new Vector2(padding), color, day.Start.ToLocalTime().ToString("ddd d", English));
+        using (Ui.StrongFont())
+            list.AddText(min + new Vector2(padding), color, day.Start.ToLocalTime().ToString("ddd d", English));
         var last = new Vector2(min.X + padding, max.Y - padding - line);
         if (day.Rest)
         {
@@ -170,8 +216,9 @@ public sealed partial class Dashboard
         var names = this.CraftsOf(day);
         for (var i = 0; i < Math.Min(2, names.Count); i++)
             list.AddText(new Vector2(min.X + padding, min.Y + padding + ((line + (3 * Ui.Scale)) * (i + 1.25f))), color, Ui.Fit(names[i], inner));
-        Ui.Icon(FontAwesomeIcon.Coins, last + new Vector2(line / 2), text);
-        list.AddText(last + new Vector2(line * 1.3f, 0), color, $"{day.Value:N0}");
+        Art.DrawCentered(list, Pic.Cowries, last + new Vector2(line * .55f, line / 2), line * 1.2f);
+        using (Ui.StrongFont())
+            list.AddText(last + new Vector2(line * 1.4f, 0), color, $"{day.Value:N0}");
         if (day.Existing)
             Ui.Icon(FontAwesomeIcon.Check, new Vector2(max.X - padding - (line * .4f), min.Y + padding + (line / 2)), text);
         Ui.Tooltip($"{day.Start.ToLocalTime().ToString("dddd d MMMM", English)}{(day.Existing ? ", already in your agenda" : string.Empty)}\n\n{string.Join("\n", names)}\n\nClick to see the hours.");
@@ -197,39 +244,40 @@ public sealed partial class Dashboard
                 // A button only where it does something now.
                 var ready = row.Any(l => l.State == SupplyState.DoNow);
                 var late = row.All(l => l.State == SupplyState.TooLate);
-                var (icon, color, title, action, job) = row.Key switch
+                var (pic, title, action, job) = row.Key switch
                 {
-                    SourceKind.Animal => (FontAwesomeIcon.Paw, Ui.Orange, "Animals to catch", "Show me", (JobKind?)null),
-                    SourceKind.Crop when row.Any(l => l.State == SupplyState.Replace) => (FontAwesomeIcon.Seedling, Ui.Green, "To replace and plant", Chores.FixCrops, JobKind.FixCrops),
-                    SourceKind.Crop => (FontAwesomeIcon.Seedling, Ui.Green, ready ? "To plant" : late ? "Crops at risk" : "To plant after the next harvest", ready ? "Tend crops" : null, JobKind.Crops),
-                    SourceKind.Granary => (FontAwesomeIcon.Warehouse, Ui.Gold, "From the granaries", ready ? "Send granaries" : null, JobKind.Granaries),
-                    _ => (FontAwesomeIcon.Leaf, Ui.Blue, "To gather", "Gather", JobKind.Gather),
+                    SourceKind.Animal => (Pic.Pasture, "Animals to catch", "Show me", (JobKind?)null),
+                    SourceKind.Crop when row.Any(l => l.State == SupplyState.Replace) => (Pic.Crops, "To replace and plant", Chores.FixCrops, JobKind.FixCrops),
+                    SourceKind.Crop => (Pic.Crops, ready ? "To plant" : late ? "Crops at risk" : "To plant after the next harvest", ready ? "Tend crops" : null, JobKind.Crops),
+                    SourceKind.Granary => (Pic.Granary, "From the granaries", ready ? "Send granaries" : null, JobKind.Granaries),
+                    _ => (Pic.Farm, "To gather", "Gather", JobKind.Gather),
                 };
-                this.DrawRow(icon, color, title, string.Join("\n", row.Select(l => l.Source == SourceKind.Gather ? $"{l.Lacking} {Name(l)}" : $"{(l.Short > 0 ? l.Short : l.Lacking)} {Name(l)}. {l.Text}")), action, job);
+                this.DrawRow(() => Art.Item(pic, 36 * Ui.Scale), title, string.Join("\n", row.Select(l => l.Source == SourceKind.Gather ? $"{l.Lacking} {Name(l)}" : $"{(l.Short > 0 ? l.Short : l.Lacking)} {Name(l)}. {l.Text}")), action, job);
             }
 
             var coming = lines.Where(l => l.State == SupplyState.OnTheWay).ToList();
             if (coming.Count > 0)
-                this.DrawRow(FontAwesomeIcon.Check, Ui.Good, "On the way, in time", string.Join(", ", coming.Select(l => $"{l.Lacking} {Name(l)}")), null, null);
+                this.DrawRow(() => Ui.Tile(FontAwesomeIcon.Check, Ui.Green, 36), "On the way, in time", string.Join(", ", coming.Select(l => $"{l.Lacking} {Name(l)}")), null, null);
             var closed = lines.Where(l => l.State == SupplyState.Closed).ToList();
             if (closed.Count > 0)
-                this.DrawRow(FontAwesomeIcon.Lock, Ui.Grey, "Not reachable yet, needs a tool or flying", string.Join(", ", closed.Select(l => $"{l.Lacking} {Name(l)}")), null, null);
+                this.DrawRow(() => Ui.Tile(FontAwesomeIcon.Lock, Ui.Grey, 36), "Not reachable yet, needs a tool or flying", string.Join(", ", closed.Select(l => $"{l.Lacking} {Name(l)}")), null, null);
         });
 
         static string Name(SupplyLine l) => Planner.Short(l.Item).Replace("Sanctuary ", string.Empty);
     }
 
-    private void DrawRow(FontAwesomeIcon icon, Vector4 color, string title, string text, string? action, JobKind? job)
+    private void DrawRow(Action tile, string title, string text, string? action, JobKind? job)
     {
         var top = ImGui.GetCursorPosY();
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         var width = 140 * Ui.Scale;
-        Ui.Tile(icon, color, 34);
+        tile();
         using (ImRaii.Group())
         using (ImRaii.TextWrapPos(right - (action == null ? 0 : width + (14 * Ui.Scale))))
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 1)))
         {
-            ImGui.TextUnformatted(title);
+            using (Ui.StrongFont())
+                ImGui.TextUnformatted(title);
             using (ImRaii.PushColor(ImGuiCol.Text, Ui.Muted))
                 ImGui.TextUnformatted(text);
         }

@@ -60,6 +60,13 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
     /// <summary>False keeps the rest days that are set in the game.</summary>
     public bool MayChooseRestDays { get; init; } = true;
 
+    /// <summary>Told how much of a long calculation is done, and how much it is in all. Called on the thread that calculates.</summary>
+    public Action<double, double>? Progress { get; init; }
+
+    private double workDone, workInAll;
+
+    private void Worked(double work) => this.Progress?.Invoke(Math.Min(this.workDone += work, this.workInAll), this.workInAll);
+
     public AgendaPlan? Build(IslandSnapshot s, Plan plan, DateTime utcNow, int effort = 30, CancellationToken cancel = default)
     {
         var levels = s.Workshops.Where(w => w.Level > 0).Select(w => w.Level).ToArray();
@@ -73,6 +80,7 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
         var notes = new List<string>();
 
         var context = new Context(s, week, season, today, hour, levels, this.Reserved(plan, s));
+        (this.workDone, this.workInAll) = (0, this.WorkOf(context, effort));
         var spare = this.SparePlaces(context, cancel);
         var scheduled = week.Agenda.Select(a => new PlannedDay(a.Season, a.Day, false, true, [.. a.Workshops.Select(w => w.ToArray())], 0)).ToList();
         var result = this.PlanWeeks(context, this.Route(context, scheduled, spare), effort, cancel);
@@ -175,7 +183,9 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
         var scheduled = c.Week.Agenda.Select(a => new PlannedDay(a.Season, a.Day, false, true, [.. a.Workshops.Select(w => w.ToArray())], 0)).ToList();
         var result = new List<GranaryChoice>();
         var needed = GranaryRoute.Plan(this.RareNeeds(c, scheduled), this.Senders(c), [.. Enumerable.Range(1, ResetsAhead).Select(r => c.DayStart(r + 1))]);
-        foreach (var granary in needed.Idle.ToList())
+        var idle = needed.Idle.ToList();
+        this.workInAll += idle.Count * this.OpenExpeditions(c).Count * this.WorkOf(c, 0);
+        foreach (var granary in idle)
         {
             var current = this.Senders(c).First(s => s.Granary == granary).Current;
             result = this.OpenExpeditions(c).OrderByDescending(e => e.Id == current).Select(e =>
@@ -204,6 +214,26 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
         return result;
     }
 
+    /// <summary>What <see cref="PlanWeeks"/> will take, as far as that is known before.</summary>
+    private double WorkOf(Context c, int effort)
+    {
+        var nothing = new int[this.solver.Materials.Count];
+        var (current, isSet, options) = this.NextRest(c);
+        var next = options.Append(current).Select(o => this.Problem(c, 1, o, GranaryRoute.None, nothing)).First();
+        return WorkshopSolver.WorkOf(this.Problem(c, 0, [.. c.Week.RestDays.Where(d => d < 7)], GranaryRoute.None, nothing), effort)
+            + (options.Count > 1 ? options.Count * WorkshopSolver.WorkOf(next, 0) : 0)
+            + (Math.Clamp(options.Count, 1, effort > 0 ? 2 : 1) * WorkshopSolver.WorkOf(next, effort))
+            + (isSet && options.Count > 1 ? WorkshopSolver.WorkOf(next, effort) : 0); // the days that are set now, if they are not among the best
+    }
+
+    /// <summary>The rest days that next week has now, and all that it could have.</summary>
+    private (List<int> Current, bool IsSet, List<List<int>> Options) NextRest(Context c)
+    {
+        var current = c.Week.RestDays.Where(d => d >= 7).Select(d => d - 7).ToList();
+        var isSet = current.Count == 2;
+        return (current, isSet, isSet && !this.MayChooseRestDays ? [current] : RestOptions(c));
+    }
+
     private (List<PlannedDay> Days, int This, int Next, List<int> NextRest, double Score) PlanWeeks(Context c, GranaryRoute granaries, int effort, CancellationToken cancel)
     {
         var known = this.solver.Materials.ToList();
@@ -213,23 +243,24 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
         // This week: rest days are fixed. Without data, assume the usual first day and the best other one is unknown, so rest on none of the rest.
         var rest = c.Week.RestDays.Where(d => d < 7).ToList();
         var now = this.Problem(c, 0, rest, granaries, used);
-        var first = this.solver.Solve(now, effort, cancel);
+        var first = this.solver.Solve(now, effort, cancel, this.Worked);
         this.AddDays(days, c, 0, rest, first);
         this.CountMaterials(c, 0, first, used);
 
         // Next week: rest on the days that cost least, out of those without crafts.
-        var current = c.Week.RestDays.Where(d => d >= 7).Select(d => d - 7).ToList();
-        var isSet = current.Count == 2;
-        var options = isSet && !this.MayChooseRestDays ? [current] : RestOptions(c);
+        var (current, isSet, options) = this.NextRest(c);
+        var mayAdd = options.Count > 1;
         if (options.Count > 1)
         {
-            options = options.OrderByDescending(o => this.solver.Solve(this.Problem(c, 1, o, granaries, used), 0, cancel).Score)
+            options = options.OrderByDescending(o => this.solver.Solve(this.Problem(c, 1, o, granaries, used), 0, cancel, this.Worked).Score)
                 .Take(effort > 0 ? 2 : 1).ToList();
         }
 
         if (options.Count == 0 || (isSet && !options.Any(o => o.SequenceEqual(current))))
             options.Add(current);
-        var solved = options.Select(o => (RestDays: o, Solution: this.solver.Solve(this.Problem(c, 1, o, granaries, used), effort, cancel))).ToList();
+        else if (isSet && mayAdd)
+            this.workInAll -= WorkshopSolver.WorkOf(this.Problem(c, 1, current, granaries, used), effort);
+        var solved = options.Select(o => (RestDays: o, Solution: this.solver.Solve(this.Problem(c, 1, o, granaries, used), effort, cancel, this.Worked))).ToList();
         var next = solved.MaxBy(o => o.Solution.Score);
 
         // The days that are set in the game stay, unless others are clearly better. Otherwise they could move back and forth.
@@ -435,16 +466,8 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
     private List<PlantChoice> ChoosePlants(Context c, List<PlannedDay> days, bool mayBuy = true)
     {
         var empty = c.Snapshot.Crops.Count(x => x.Type == 0);
-        var result = new List<PlantChoice>();
-        foreach (var need in this.Supply(c, days, GranaryRoute.None).Where(n => n.Source == SourceKind.Crop && n.Plots > 0).OrderBy(n => n.Needed))
-        {
-            var plots = Math.Min(empty, need.Plots);
-            if (plots > 0)
-                result.Add(new(workshops.Crops.First(x => x.Crop == need.Item), plots, true));
-            empty -= plots;
-        }
-
-        return [.. result, .. this.ForStock(c, days, result, empty, mayBuy)];
+        var result = this.SharePlots(c, days, []).Take(empty).GroupBy(x => x.Crop).Select(g => new PlantChoice(g.Key, g.Count(), true)).ToList();
+        return [.. result, .. this.ForStock(c, days, result, empty - result.Sum(r => r.Plots), mayBuy)];
     }
 
     /// <summary>

@@ -28,9 +28,11 @@ It only acts when you press a button, and you can stop it at any time.
 
 ### See what your island needs today
 
-One page shows your animals, crops, buildings and granaries, next week's crafts, and what is still missing for them. Press **Do everything**, or pick a single job.
+The raccoon tells you how things are. Below it you see what happens next: when the animals want food, when crops are ripe, when granaries come back, and when the workshops start. Cards show your animals, crops, buildings and granaries, and a strip shows what the week earns.
 
-<img src="docs/images/today.png" alt="The Today page with cards for animals, crops, buildings and granaries, the week plan, and the missing materials" width="820">
+Press **Do everything**, or pick a single job. **What would it do?** first lists what **Do everything** would do now, and does not start anything.
+
+<img src="docs/images/today.png" alt="The Today page: a raccoon says what the island needs, above a timeline of what happens next and cards for animals, crops, buildings and granaries" width="820">
 
 ### Plan the workshops
 
@@ -48,7 +50,7 @@ The shopping list follows every material of the planned crafts to where it comes
 
 The **Pasture** page works out which animals suit you best. It plans the workshops of the next weeks with different animals, whose items and prices are known in advance, and tells you which ones to catch, where they live and when they are there next. It also shows what each food changes. If planned crafts are waiting for an item, those animals come first.
 
-**Analyze animals** compares all 43 animals for your workshops and sorts them: needed now, best, good, not needed, or not open to you yet. **Catch** then goes to the recommended ones that are there, makes the nets, catches the animals and feeds them. It never releases an animal.
+**Analyze animals** compares all 43 animals for your workshops and sorts them: needed now, best, good, not needed, or not open to you yet. **Catch** then goes to the recommended ones that are there, makes the nets, catches the animals and feeds them. Many animals only come at certain hours or in certain weather: until then the button is grey, and the page says when the next one comes. It never releases an animal.
 
 <img src="docs/images/pasture.png" alt="The Pasture page with the animals to catch, their places and times" width="820">
 
@@ -56,7 +58,7 @@ The **Pasture** page works out which animals suit you best. It plans the worksho
 
 The **Quests** page lists the six island quests with everything each one needs. Once a quest is open, a button does it: it goes to everyone involved, reads on, gives the first answer when asked, and completes it. If a step does not work, it stops and tells you which one. Finished quests stay on the page in green.
 
-<img src="docs/images/quests.png" alt="The Quests page with three finished quests in green and what the next ones need" width="820">
+<img src="docs/images/quests.png" alt="The Quests page with the finished quests in green and what the next ones need" width="820">
 
 ### Farm EXP or items
 
@@ -108,11 +110,13 @@ It does not ask about materials: upgrades use them, and feed uses up apples. Hov
 
 ## What works today
 
-Version 0.13.5.0, tested on one island at ranks 13 to 16.
+Version 0.14.0.0, tested on one island at ranks 13 to 16.
 
 | Part | In the game |
 |---|---|
 | Reading the island, planning and goals | ✅ Works |
+| The dashboard and its timeline | ✅ Works |
+| **What would it do?** | 🟡 Tested outside the game, not yet compared with a real run |
 | Collecting leavings and feeding animals | ✅ Works |
 | Choosing animals for the pasture | 🟡 Checked outside the game, not yet confirmed by a full pasture |
 | Catching small and average-sized animals, making nets and restraints | ✅ Works. Average-sized ones often break free, so they can take many tries |
@@ -126,7 +130,7 @@ Version 0.13.5.0, tested on one island at ranks 13 to 16.
 | Replacing plants the crafts do not need | 🧪 Not tried yet |
 | Harvesting | ✅ Works |
 | Finishing buildings and landmarks | ✅ Works |
-| Skipping the scene when a building is finished | 🧪 Not tried yet |
+| Skipping the scene when a building is finished | ✅ Works |
 | Farming EXP | ✅ The flying route works, also with selling in between. The other routes are not tried yet for EXP |
 | Farming items | 🟡 Works under water on the Jellyfish and Coral route. It got stuck once in ten minutes and started again from the base. The routes on the ground and in the caves are not tried yet |
 | Logging out after farming | ✅ Works |
@@ -215,6 +219,8 @@ Press **Stop** or type `/steward stop`. Then [open an issue](https://github.com/
 | `IslandSteward/Data` | Costs, ranks, places and seasons, made by the scripts in `tools` |
 | `tools/Checks` | Tests for the planning code |
 | `tools/Preview` | Draws the dashboard outside the game |
+| `tools/make_art.py` | Makes `images` out of the pictures and fonts in `design/v2` |
+| `images` | The icon, the pictures of the windows in one file, and the fonts |
 | `design` | Mocks and icon drafts |
 
 ### Build and test
@@ -255,6 +261,7 @@ These are parts of the plugin that others made. The data was taken over as it is
 | [Explorer's Icebox](https://github.com/LeontopodiumNivale14/Explorers-Icebox) by Ice | All 24 farm routes and the way to the export shop: every point, spot and stop | [`farm-routes.json`](IslandSteward/Data/farm-routes.json) | AGPL-3.0 |
 | [Overseas Casuals](https://github.com/Overseas-Casuals/recs-bot-java) | The day each workshop craft peaks, for 100 seasons | [`workshop.json`](IslandSteward/Data/workshop.json) | None stated |
 | [FINAL FANTASY XIV Online Wiki](https://ffxiv.consolegameswiki.com/wiki/Island_Sanctuary) and its editors | EXP values, ranks, where items come from, and where and when animals appear | [`island.json`](IslandSteward/Data/island.json), [`animals.json`](IslandSteward/Data/animals.json), [`places.json`](IslandSteward/Data/places.json) | See the wiki |
+| [Alegreya](https://github.com/huertatipografica/Alegreya) and [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) by Huerta Tipográfica | The fonts of the windows, cut down to the letters they need | [`images/fonts`](images/fonts) | SIL Open Font License 1.1 |
 | The game files of FINAL FANTASY XIV | Names, recipes, prices, popularity and positions | The same files | © SQUARE ENIX |
 
 If you made one of these and want something changed or removed, please [open an issue](https://github.com/DuarteNTC/IslandSteward/issues).

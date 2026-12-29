@@ -44,6 +44,64 @@ public sealed partial class AgendaPlanner
         }).OrderByDescending(x => x.Short).ThenByDescending(x => x.Plots)];
     }
 
+    /// <summary>A plot that has to be sown because a craft would lack a crop.</summary>
+    /// <param name="Free">When the plot that is meant for it can be sown.</param>
+    private sealed record PlotStep(CropInfo Crop, DateTime SowBy, bool Scheduled, DateTime Free)
+    {
+        public bool Late => this.Free > this.SowBy;
+    }
+
+    /// <summary>
+    /// Everything that still has to be sown for both weeks, each with a plot of its own: what is needed first gets the plot that is free first.
+    /// A plot can be sown again two days later.
+    /// </summary>
+    /// <param name="fixes">Plants that will be dug up. These plots, and what is sown there, are left out.</param>
+    private List<PlotStep> SharePlots(Context c, List<PlannedDay> days, IReadOnlyList<CropFix> fixes)
+    {
+        var scheduled = this.Uses(c, days, true).Select(u => (u.At, u.Material)).ToHashSet();
+        var wanted = new List<PlotStep>();
+        foreach (var (name, use) in this.UsesByMaterial(c, days))
+        {
+            if (workshops.Crops.FirstOrDefault(x => x.Crop == name) is not { } crop)
+                continue;
+            var gaps = Follow(use, c.Free(data, name), this.Arrivals(c, name, SourceKind.Crop, GranaryRoute.None)).Gaps;
+            for (var n = 1; gaps.Count > 0 && n <= Plots(gaps.Max(g => g.Count)); n++)
+            {
+                // The first plot has to be sown two days before the first craft that lacks something, the next one before the first craft that lacks more, and so on.
+                var at = gaps.First(g => Plots(g.Count) >= n).At;
+                wanted.Add(new(crop, at.AddHours(-CropClock.GrowHours), scheduled.Contains((at, name)), DateTime.MaxValue));
+            }
+        }
+
+        foreach (var fix in fixes)
+            wanted.Remove(wanted.First(w => w.Crop == fix.New && w.SowBy == fix.SowBy));
+
+        var result = Share(wanted.OrderBy(w => w.SowBy));
+
+        // What is in the agenda already comes before what is only planned, but only if both do not fit.
+        return result.Any(r => r is { Scheduled: true, Late: true }) ? Share(wanted.OrderByDescending(w => w.Scheduled).ThenBy(w => w.SowBy)) : result;
+
+        List<PlotStep> Share(IOrderedEnumerable<PlotStep> steps)
+        {
+            var free = new PriorityQueue<DateTime, DateTime>(CropClock.FreeAt(c.Snapshot, c.Now)
+                .Where((_, plot) => !c.Snapshot.Crops[plot].Cared && fixes.All(f => f.Plot != plot)).Select(at => (at, at)));
+            var shared = new List<PlotStep>();
+            foreach (var step in steps.ThenBy(w => w.Crop.Row))
+            {
+                if (!free.TryDequeue(out var at, out _))
+                {
+                    shared.Add(step);
+                    continue;
+                }
+
+                shared.Add(step with { Free = at });
+                free.Enqueue(at.AddHours(CropClock.GrowHours), at.AddHours(CropClock.GrowHours));
+            }
+
+            return shared;
+        }
+    }
+
     /// <summary>
     /// What to dig up so that every craft in the agenda gets its crops. Nothing is dug up if an empty plot or the next harvest is early enough,
     /// if a craft needs the old plant, or if the craft is not in the agenda yet: the plan for it could still change.

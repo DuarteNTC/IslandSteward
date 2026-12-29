@@ -24,7 +24,7 @@ public sealed partial class Dashboard
 
     private void DrawFarm()
     {
-        Ui.Title("Farm EXP and items");
+        Header(Pic.Farm, "Farm EXP and items", "Your character walks a route and gathers everything on the way.");
         this.DrawFarmLoops();
         this.DrawFarmItems();
     }
@@ -166,7 +166,7 @@ public sealed partial class Dashboard
     {
         var on = chosen.Name == name;
         var lacks = Farming.Lacks(FarmRoute.All.First(r => r.Name == name), this.Snapshot, host.Data);
-        Ui.Box("loop" + name, "loopcards", width, on ? Ui.Raised : Ui.Side, () =>
+        Ui.Box("loop" + name, "loopcards", width, on ? Ui.Picked : Ui.Unpicked, () =>
         {
             Ui.Tile(icon, color, 34);
             using (ImRaii.Group())
@@ -333,7 +333,7 @@ public sealed partial class Dashboard
                     host.SaveFarm();
                 ImGui.TableNextColumn();
                 ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (9 * Ui.Scale));
-                Ui.Bar((float)have / goal, 8);
+                Ui.Bar((float)have / goal, 11);
                 ImGui.TableNextColumn();
                 if (ImGui.Button("Remove"))
                     remove = name;

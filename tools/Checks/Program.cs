@@ -50,6 +50,8 @@ if (only is null or "pasture")
 if (only is "solver" or "pasture")
     return Finish();
 
+NextStepsChecks.Run((name, actual, expected) => Check(name, actual, expected), data, workshopData);
+
 // The agenda planner, on an island like the user's: scarce leavings, a scheduled day, and materials promised to a building.
 {
     var now = new DateTime(2026, 12, 26, 21, 30, 0, DateTimeKind.Utc);
@@ -388,6 +390,79 @@ Check("not in paid care", FeedingRules.ShouldFeed(0, 0, true), false);
 
     Check("plots for the stock, on 400 random islands: " + string.Join(", ", broken.Take(5)), broken.Count, 0);
 
+    // Several crops at once: every plot is promised to one of them only, and what is said to be in time really is. Two weeks are played hour by hour.
+    var dice = new Random(3);
+    var (played, inTime, lateOnes, shared, promised) = (0, 0, 0, 0, new List<string>());
+    for (var n = 0; n < 250; n++)
+    {
+        var used = workshopData.Crops.OrderBy(_ => dice.Next()).Take(dice.Next(3, 9)).Select(x => x.Crop).ToHashSet();
+        var makes = cropCrafts.Where(x => x.Materials.Keys.All(m => used.Contains(m) || workshopData.Crops.All(y => y.Crop != m))).ToList();
+        if (makes.Count == 0)
+            continue;
+        var agenda = Enumerable.Range(0, dice.Next(4, 11)).Select(d => new AgendaDay(d < 5 ? season + 1 : season, d < 5 ? d + 1 : d - 1, [.. Enumerable.Range(0, dice.Next(1, 5)).Select(_ => Enumerable.Range(0, 3).Select(i => new AgendaSlot(makes[dice.Next(makes.Count)].Row, i * 8)).ToList())])).ToList();
+        var state = unsown with
+        {
+            Rank = 20, Cropland = new(5, 0, false), Week = island.Week with { Agenda = agenda },
+            Crops = [.. Enumerable.Range(0, 20).Select(_ => new CropState(dice.Next(3) == 0 ? 0 : dice.Next(1, 21), 1, 3, 0, false, false))],
+            Stock = unsown.Stock.ToDictionary(x => x.Key, x => workshopData.Crops.Any(y => data.Item(y.Crop).Id == x.Key) ? dice.Next(12) : x.Value),
+        };
+        state = state with { Sown = [.. state.Crops.Select(x => new SownPlot(x.Type, x.Growth, now.AddMinutes(-30).AddHours(-dice.Next(47))))] };
+        var clock = now.AddMinutes(-30);
+        var days = agenda.Select(a => new PlannedDay(a.Season, a.Day, false, true, [.. a.Workshops.Select(w => w.ToArray())], 1)).OrderBy(d => d.Start).ToList();
+        var plan0 = supplier.Update(supplied with { Days = days }, state, goals, clock);
+        var lines = plan0.Supply.Where(l => l.Source == SourceKind.Crop).ToList();
+        var sowNow = lines.Where(l => l.State == SupplyState.DoNow).Sum(l => int.Parse(System.Text.RegularExpressions.Regex.Match(l.Text, @"^Sow (\d+) plot").Groups[1].Value));
+        var open = Enumerable.Range(0, 20).Count(i => state.Crops[i].Type == 0 || CropClock.IsRipe(state, i, clock));
+        if (sowNow > open)
+            promised.Add($"{n}: {sowNow} plots now, {open} are free");
+        shared += lines.Count(l => l.Text.Contains("needed sooner")) > 0 ? 1 : 0;
+        played++;
+        var fits = lines.All(l => l.State is not (SupplyState.TooLate or SupplyState.Replace));
+        var starts = (from d in days from w in d.Workshops from slot in w from m in workshopData.Crafts[slot.Craft - 1].Materials where workshopData.Crops.Any(y => y.Crop == m.Key) select (At: d.Start.AddHours(slot.Hour), Id: data.Item(m.Key).Id, Name: m.Key, m.Value)).Where(x => x.At > clock).OrderBy(x => x.At).ToList();
+        var lacked = string.Empty;
+        for (var t = clock; t < days[^1].Start.AddDays(1) && lacked.Length == 0; t = t.AddHours(1))
+        {
+            var pouch = state.Stock.ToDictionary();
+            var crops = state.Crops.ToList();
+            var sownAt = state.Sown.ToList();
+            for (var i = 0; i < 20; i++)
+            {
+                if (crops[i].Type == 0 || CropClock.RipeAt(state, i, t) > t)
+                    continue;
+                pouch[data.Item(workshopData.Crops.First(x => x.Row == crops[i].Type).Crop).Id] += WorkshopSolver.PlotYield;
+                (crops[i], sownAt[i]) = (new(0, 0, 3, 0, false, false), new(0, 0, t));
+            }
+
+            state = state with { Crops = crops, Sown = sownAt, Stock = pouch, Week = state.Week with { Season = WorkshopData.SeasonNumber(t) } };
+            if (crops.Any(x => x.Type == 0))
+            {
+                var plant = supplier.Update(plan0, state, goals, t).Plant.SelectMany(p => Enumerable.Repeat(p.Crop.Row, p.Plots)).ToList();
+                for (var i = 0; i < 20 && plant.Count > 0; i++)
+                {
+                    if (crops[i].Type != 0)
+                        continue;
+                    (crops[i], sownAt[i]) = (new(plant[0], 1, 3, 0, false, false), new(plant[0], 1, t));
+                    plant.RemoveAt(0);
+                }
+            }
+
+            foreach (var use in starts.Where(x => x.At > t.AddHours(-1) && x.At <= t))
+            {
+                if ((pouch[use.Id] -= use.Value) < 0)
+                    lacked = $"{n}: {use.Name} at {use.At:ddd HH:mm}";
+            }
+        }
+
+        if (fits && lacked.Length > 0)
+            promised.Add(lacked);
+        inTime += fits ? 1 : 0;
+        lateOnes += !fits && lacked.Length > 0 ? 1 : 0;
+    }
+
+    Check("no plot is promised twice, and what is in time by the plan is: " + string.Join(", ", promised.Take(5)), promised.Count, 0);
+    Check("the test saw croplands that are enough and some that are not", inTime > 30 && lateOnes > 10 && shared > 5, true);
+    Console.WriteLine($"  {played} croplands played: {inTime} in time, {lateOnes} short as announced, {shared} with crops that wait for others");
+
     var noCoblyn = supplier.Update(supplied, island with { Animals = [new(1, 30, 1, false, false, false)] }, goals, now);
     var fang = Line(noCoblyn, "Sanctuary Fang")!;
     Check("without Coblyns it says to catch one", (fang.State, fang.Catch[0].Name), (SupplyState.DoNow, "Coblyn"));
@@ -698,6 +773,38 @@ job.EndStep(StepState.Stopped);
 Check("report states", string.Join(" ", job.Steps.Select(s => s.State)), "Done Problem Stopped Waiting");
 Check("report lines", string.Join("|", job.Steps.SelectMany(s => s.Lines)), "fine|broken");
 Check("report summary", job.Summary(), $"1 of 4 steps done, 1 problem, stopped, 2 min, {506:N0} cowries spent, {240:N0} EXP earned");
+Check("a long job only shows its summary", job.Told, "");
+
+// A job that had nothing to do says so, and why. Before, it just said "finished, 0 s".
+var idle = new JobReport { Name = "Catching animals", Start = DateTime.Now };
+idle.Plan(["Catching animals"]);
+idle.Begin(0);
+idle.Add("The animal comes at 10:08.");
+idle.MarkIdle("The animal comes at 10:08.");
+Check("not idle while it runs", idle.Idle, null);
+idle.EndStep(StepState.Done);
+(idle.End, idle.Cowries, idle.Exp) = (idle.Start, 0, 0);
+Check("the reason is told", (idle.Idle, idle.Told), ("The animal comes at 10:08.", "The animal comes at 10:08."));
+Check("summary of nothing", idle.Summary(), "Nothing to do, 0 s");
+Check("the reason survives saving", System.Text.Json.JsonSerializer.Deserialize<JobReport>(System.Text.Json.JsonSerializer.Serialize(idle))!.Idle, idle.Idle);
+Check("old reports still load", System.Text.Json.JsonSerializer.Deserialize<JobReport>("{\"Name\":\"Old\",\"Steps\":[{\"Name\":\"Old\",\"State\":2,\"Lines\":[\"Fed 3.\"]}]}")! is { Idle: null, Told: "Fed 3." }, true);
+var half = new JobReport { Name = "Taking care of the animals", Start = DateTime.Now };
+half.Plan(["Collect leavings", "Feed animals"]);
+half.Begin(0);
+half.Add("Nothing to collect.");
+half.MarkIdle("Nothing to collect.");
+half.EndStep(StepState.Done);
+half.Begin(1);
+foreach (var line in new[] { "Made 3 Sweetfeed.", "17 have already eaten.", "Fed 1 of 1." })
+    half.Add(line);
+half.EndStep(StepState.Done);
+Check("half idle is not idle", (half.Idle == null, half.Told, half.Summary()), (true, "Made 3 Sweetfeed.\n17 have already eaten.\nFed 1 of 1.", "2 of 2 steps done"));
+var failedJob = new JobReport { Name = "x", Start = DateTime.Now };
+failedJob.Plan(["x"]);
+failedJob.Begin(0);
+failedJob.MarkIdle("why");
+failedJob.EndStep(StepState.Problem);
+Check("a problem is never nothing to do", failedJob.Idle, null);
 Check("report survives saving", System.Text.Json.JsonSerializer.Deserialize<JobReport>(System.Text.Json.JsonSerializer.Serialize(job))!.Summary(), job.Summary());
 
 Console.WriteLine();

@@ -30,16 +30,18 @@ public sealed partial class Dashboard
         var s = this.Snapshot;
         if (host.Pasture is not { } plan)
         {
-            Ui.Title("Pasture");
-            Ui.Note(s.Pasture.Level == 0 ? "You have no pasture yet." : "Comparing animals for the next weeks. This takes a few seconds.");
+            Header(Pic.Pasture, "Pasture", s.Pasture.Level == 0 ? "You have no pasture yet." : "Comparing animals for the next weeks. " + AnalysisTime);
             if (s.Pasture.Level > 0)
+            {
                 this.AnalyzeButton();
+                this.DrawAnalysis();
+            }
+
             return;
         }
 
-        Ui.Title($"{plan.Used} of {plan.Slots} animals");
         var swap = plan.Animals.Any(a => a.Extra > 0);
-        Ui.Note((plan.ToCatch, (plan.WeekThen - plan.WeekNow) / 100 * 100) switch
+        Header(Pic.Pasture, $"{plan.Used} of {plan.Slots} animals", (plan.ToCatch, (plan.WeekThen - plan.WeekNow) / 100 * 100) switch
         {
             (var n and > 0, var more) when swap => $"Your pasture is full. {Animals(n)} of another kind would earn you about {more:N0} more cowries a week, once this week and the next are over.",
             (0, _) => "Your pasture is full, and these animals suit your crafts well.",
@@ -49,15 +51,8 @@ public sealed partial class Dashboard
 
         this.AnalyzeButton();
         if (plan.ToCatch > 0 && !swap)
-        {
-            var label = $"Catch {Animals(plan.ToCatch)}";
-            var size = new Vector2(Ui.WidthOf(label, true), 40 * Ui.Scale);
-            ImGui.SameLine(0, 10 * Ui.Scale);
-            if (ImGui.GetContentRegionAvail().X < size.X)
-                ImGui.NewLine();
-            this.JobButton(JobKind.Catch, label, size, true, FontAwesomeIcon.Paw);
-        }
-
+            this.CatchButton(plan);
+        this.DrawAnalysis();
         if (host.PastureAt is { } at)
             Ui.Note($"Compared at {at.ToLocalTime().ToString("HH:mm", English)}, for the crafts of this week and next and the {PastureRules.WeeksAhead} weeks after them.");
 
@@ -96,6 +91,36 @@ public sealed partial class Dashboard
         this.DrawFeeds(plan);
     }
 
+    /// <summary>Only offers what can be caught now. For the rest it says when the next one comes, so nobody has to click to find out.</summary>
+    private void CatchButton(PasturePlan plan)
+    {
+        var wanted = plan.Animals.Where(a => a.Catch > 0).Select(a => (a.Animal, a.Catch, Chance: this.ChanceOf(a.Animal))).ToList();
+        var later = wanted.Where(w => !this.IsThere(w.Animal, w.Chance)).OrderBy(w => w.Chance?.Start ?? DateTime.MaxValue).ToList();
+        var there = plan.ToCatch - later.Sum(w => w.Catch);
+        var why = later.Count == 0 ? null : Catching.WhyNot(later[0].Animal, later[0].Chance, host.ForecastWorks, host.UtcNow) + (later.Count > 1 ? " The others come later, the list below says when." : string.Empty);
+
+        var label = there == 0 || there == plan.ToCatch ? $"Catch {Animals(plan.ToCatch)}" : $"Catch {there} of {Animals(plan.ToCatch)} now";
+        var size = new Vector2(Ui.WidthOf(label, true), 40 * Ui.Scale);
+        ImGui.SameLine(0, 10 * Ui.Scale);
+        if (ImGui.GetContentRegionAvail().X < size.X)
+            ImGui.NewLine();
+        this.JobButton(JobKind.Catch, label, size, there > 0, FontAwesomeIcon.Paw, there > 0 ? null : why);
+        if (why == null)
+            return;
+        using (ImRaii.PushColor(ImGuiCol.Text, Ui.Accent))
+            ImGui.TextWrapped(why);
+    }
+
+    private const string AnalysisTime = "This takes about ten seconds, or a minute or more if much of your agenda is still empty.";
+
+    private void DrawAnalysis()
+    {
+        if (host.Analysis is not { } analysis)
+            return;
+        Ui.Note($"{analysis.Step}: {(int)(100 * analysis.Part)}%");
+        Ui.Bar(analysis.Part, 11);
+    }
+
     private void AnalyzeButton()
     {
         var size = new Vector2(Ui.WidthOf("Analyze animals", true), 40 * Ui.Scale);
@@ -105,7 +130,7 @@ public sealed partial class Dashboard
                 host.AnalyzeAnimals();
         }
 
-        Ui.Tooltip(this.Busy ? "Something is running already." : host.Analyzing ? "This takes a few seconds."
+        Ui.Tooltip(this.Busy ? "Something is running already." : host.Analyzing ? AnalysisTime
             : "Compares all 43 animals of the island for your workshops: first what the planned crafts still lack, then what earns most in the weeks after them. It only calculates and does not move your character.");
     }
 
@@ -113,7 +138,7 @@ public sealed partial class Dashboard
     {
         Ui.Heading("All animals, best first");
         ImGui.Checkbox("Only animals that are there now", ref this.onlyThereNow);
-        var shown = plan.Ratings.Select(r => (Rating: r, Chance: this.ChanceOf(r.Animal))).Where(x => !this.onlyThereNow || (x.Rating.Use != AnimalUse.Closed && IsThere(x.Rating.Animal, x.Chance))).ToList();
+        var shown = plan.Ratings.Select(r => (Rating: r, Chance: this.ChanceOf(r.Animal))).Where(x => !this.onlyThereNow || (x.Rating.Use != AnimalUse.Closed && this.IsThere(x.Rating.Animal, x.Chance))).ToList();
         if (shown.Count == 0)
         {
             Ui.Note("None right now.");
@@ -148,14 +173,14 @@ public sealed partial class Dashboard
             ImGui.TableNextColumn();
             ImGui.TextWrapped($"{Short(r.Animal.Leaving)}, sometimes {Short(r.Animal.Bonus)}");
             ImGui.TableNextColumn();
-            var now = IsThere(r.Animal, chance);
+            var now = this.IsThere(r.Animal, chance);
             using (ImRaii.PushColor(ImGuiCol.Text, now ? Ui.Good : Ui.Muted))
                 ImGui.TextWrapped(r.Animal.Always ? "Always" : now ? $"Now, until {chance!.Value.End.ToLocalTime().ToString("HH:mm", English)}"
                     : host.ForecastWorks && chance is { } c ? c.Start.ToLocalTime().ToString("ddd d MMM, HH:mm", English) : r.Animal.When);
         }
     });
 
-    private bool IsThere(WildAnimal animal, (DateTime Start, DateTime End)? chance) => animal.Always || (host.ForecastWorks && chance is { } c && c.Start <= DateTime.UtcNow);
+    private bool IsThere(WildAnimal animal, (DateTime Start, DateTime End)? chance) => Catching.IsThere(animal, chance, host.ForecastWorks, host.UtcNow);
 
     private void RatingTooltip(AnimalRating r, (DateTime Start, DateTime End)? chance)
     {
@@ -221,7 +246,7 @@ public sealed partial class Dashboard
         if (!host.ForecastWorks || chance is not { } c)
             return "Only there: " + animal.When;
         var until = c.End.ToLocalTime().ToString("HH:mm", English);
-        return c.Start <= DateTime.UtcNow ? $"There now, until {until} ({animal.When})"
+        return c.Start <= host.UtcNow ? $"There now, until {until} ({animal.When})"
             : $"Next chance: {c.Start.ToLocalTime().ToString("ddd d MMM, HH:mm", English)} to {until} ({animal.When})";
     }
 
@@ -229,8 +254,8 @@ public sealed partial class Dashboard
     {
         if (animal.Always)
             return null;
-        if (!this.chances.TryGetValue(animal.Row, out var chance) || (chance is { } c && c.End <= DateTime.UtcNow))
-            this.chances[animal.Row] = chance = SkyClock.NextChance(animal, DateTime.UtcNow);
+        if (!this.chances.TryGetValue(animal.Row, out var chance) || (chance is { } c && !Catching.StillFits(c, host.UtcNow)))
+            this.chances[animal.Row] = chance = Catching.NextChance(animal, host.UtcNow);
         return chance;
     }
 

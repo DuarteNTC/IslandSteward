@@ -112,7 +112,7 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
     {
         if (GameActions.AnimalsWithLeavings().Length == 0)
         {
-            runner.Say("There is nothing to collect from your animals.");
+            runner.Nothing("There is nothing to collect from your animals.");
             return;
         }
 
@@ -133,6 +133,7 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         if (!await Runner.Until(() => GameActions.GranaryLoaded, 8000, token))
             throw new JobException("The granary window did not load.");
 
+        var collected = false;
         var built = Enumerable.Range(0, tracker.Snapshot!.Granaries.Count).Where(g => tracker.Snapshot.Granaries[g].Level > 0).ToList();
 
         foreach (var granary in built)
@@ -144,6 +145,7 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
                 if (!await Runner.Until(() => !GameActions.Granary(granary).Waiting, 5000, token))
                     throw new JobException($"Granary {number} could not be collected. Is your pouch full?");
                 runner.Say($"Collected granary {number}.");
+                collected = true;
                 await Runner.Wait(500, token);
             }
         }
@@ -157,8 +159,11 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
             runner.Say($"Not enough cowries for granary {granary + 1}.");
         if (trips.Count == 0)
         {
-            if (poor.Count == 0)
-                runner.Say("The granaries are already on their way, and paid for.");
+            const string OnTheWay = "The granaries are already on their way, and paid for.";
+            if (poor.Count == 0 && collected)
+                runner.Say(OnTheWay);
+            else if (poor.Count == 0)
+                runner.Nothing(OnTheWay);
             return;
         }
 
@@ -237,6 +242,7 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
     {
         var season = WorkshopData.SeasonNumber(DateTime.UtcNow);
         var today = (int)(DateTime.UtcNow - WorkshopData.SeasonStart(season)).TotalDays;
+        var restDays = GameActions.RestMask;
         if (config.ChooseRestDays)
             await this.SetNextRestDays(plan, token);
 
@@ -304,8 +310,12 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
             runner.Say($"Scheduled day {day.Day + 1}{(day.Season > season ? " of next week" : string.Empty)} for {expected.Count} workshops.");
         }
 
-        runner.Say(scheduled > 0 ? $"Agenda: {scheduled} workshop days scheduled. Everything that was already in it stays."
-            : "Agenda: nothing was changed. Everything that was already in it stays.");
+        if (scheduled > 0)
+            runner.Say($"Agenda: {scheduled} workshop days scheduled. Everything that was already in it stays.");
+        else if (waiting.Count > 0 || GameActions.RestMask != restDays)
+            runner.Say("Agenda: no new crafts. Everything that was already in it stays.");
+        else
+            runner.Nothing("Agenda: nothing was changed. Every workshop day that can still be filled has its crafts already.");
         if (waiting.Count > 0)
             runner.Say("Left empty until the materials are there: " + string.Join("; ", waiting) + ".");
         tracker.ReadNow();

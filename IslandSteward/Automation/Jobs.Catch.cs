@@ -20,9 +20,6 @@ public sealed partial class Jobs
     private const int PlacesToLook = 5, MostAtOnce = 8, FlawlessRank = 20;
     private const float LookAround = 110, BetweenPlaces = 35;
 
-    /// <summary>Time that must be left before an animal disappears again, to get there and catch it.</summary>
-    private static readonly TimeSpan TimeToCatch = TimeSpan.FromMinutes(2);
-
     /// <param name="Usual">How many one animal usually takes. In the first 32 tries, small ones were caught in 6 of 9 and average-sized ones in 5 of 23.</param>
     private sealed record Restraint(string Name, uint Id, uint Line, int Recipe, int Usual, (string Item, int Count)[] Materials);
 
@@ -57,13 +54,13 @@ public sealed partial class Jobs
             .Where(w => w.Left > 0).ToDictionary(w => w.Choice, w => w.Left);
         if (wanted.Count == 0)
         {
-            runner.Say("You have all the recommended animals.");
+            runner.Nothing("You have all the recommended animals.");
             return;
         }
 
         if (Room() <= 0)
         {
-            runner.Say("Your pasture is full. The plugin never releases an animal, so decide yourself whether one should go.");
+            runner.Nothing("Your pasture is full. The plugin never releases an animal, so decide yourself whether one should go.");
             return;
         }
 
@@ -97,15 +94,6 @@ public sealed partial class Jobs
             tracker.RequestPlan();
         }
 
-        foreach (var (choice, left) in wanted.Where(w => w.Value > 0 && !skipped.Contains(w.Key)))
-        {
-            if (Room() <= 0)
-                break;
-            var chance = tracker.ForecastWorks ? SkyClock.NextChance(choice.Animal, DateTime.UtcNow + TimeToCatch) : null;
-            runner.Say($"Still to catch later: {left} {choice.Animal.Name}, " + (chance is { } c
-                ? $"there from {c.Start.ToLocalTime().ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture)}." : $"only there at: {choice.Animal.When}."));
-        }
-
         if (caught > 0)
         {
             // They arrive starving, and hungry animals bring nothing extra.
@@ -113,18 +101,24 @@ public sealed partial class Jobs
             await this.FeedAnimals(token);
         }
 
+        // The loop only ends with room left when the others are not there.
+        var now = DateTime.UtcNow;
+        var later = Room() <= 0 ? [] : wanted.Where(w => w.Value > 0 && !skipped.Contains(w.Key))
+            .Select(w => (w.Key.Animal, Left: w.Value, Chance: Catching.NextChance(w.Key.Animal, now))).OrderBy(w => w.Chance?.Start ?? DateTime.MaxValue).ToList();
+        if (caught == 0 && problems.Count == 0)
+            runner.Nothing(string.Join("\n", later.Select(w => Catching.WhyNot(w.Animal, w.Chance, tracker.ForecastWorks, now))));
+        else
+            later.ForEach(w => runner.Say($"Still to catch: {w.Left} {w.Animal.Name}. {Catching.Comes(w.Animal, w.Chance, tracker.ForecastWorks, now)}"));
+
         if (problems.Count > 0)
             throw new JobException(string.Join("\n", problems));
-        if (caught == 0)
-            runner.Say("None of the recommended animals is there right now.");
 
         int Room() => plan.Slots - GameActions.Animals().Length;
     }
 
     private static float Distance(WildAnimal animal, Vector3 from) => Vector2.Distance(new(animal.Middle.X, animal.Middle.Z), new(from.X, from.Z));
 
-    private bool IsThere(WildAnimal animal) => animal.Always || (tracker.ForecastWorks && SkyClock.NextChance(animal, DateTime.UtcNow) is { } c
-        && c.Start <= DateTime.UtcNow && c.End >= DateTime.UtcNow + TimeToCatch);
+    private bool IsThere(WildAnimal animal) => Catching.IsThere(animal, Catching.NextChance(animal, DateTime.UtcNow), tracker.ForecastWorks, DateTime.UtcNow);
 
     /// <summary>Wild ones only. The animals of the pasture are the same creatures.</summary>
     private static List<IGameObject> Wild(WildAnimal animal, HashSet<uint> ignored)

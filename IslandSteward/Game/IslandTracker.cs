@@ -67,6 +67,13 @@ public sealed class IslandTracker : IDisposable
     /// <summary>The player asked for a new comparison, and it is not ready yet.</summary>
     public bool Analyzing { get; private set; }
 
+    /// <summary>How far that is. Also shown for the first comparison, which nobody asked for. Null if nothing is worked out.</summary>
+    public AnalysisProgress? Analysis => this.Analyzing || this.Pasture == null ? this.analysis : null;
+
+    // Written by the threads that calculate.
+    private volatile AnalysisProgress? analysis;
+    private double craftWork;
+
     /// <summary>False after the game showed other weather than was calculated.</summary>
     public bool ForecastWorks { get; private set; } = true;
 
@@ -98,6 +105,8 @@ public sealed class IslandTracker : IDisposable
     /// <summary>Calculates the agenda again as soon as possible.</summary>
     public void RequestPlan() => this.plannedFor = string.Empty;
 
+    private const string PlanningCrafts = "Planning the crafts";
+
     /// <summary>Calculates the agenda from the current state, in the background. Stops an older calculation.</summary>
     public Task<AgendaPlan?> PlanAgendaNow()
     {
@@ -111,13 +120,23 @@ public sealed class IslandTracker : IDisposable
         var result = new TaskCompletionSource<AgendaPlan?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var mayChoose = Plugin.Instance.Configuration.ChooseRestDays;
+        var animalWork = AgendaPlanner.PastureWork(snapshot);
+        this.craftWork = 0;
+        this.analysis = new(PlanningCrafts, 0);
+        void Progress(double done, double all)
+        {
+            if (this.planning != source)
+                return;
+            this.craftWork = all;
+            this.analysis = new(PlanningCrafts, (float)(done / (all + animalWork)));
+        }
 
         // A low-priority thread of its own, so the game does not stutter. The solver keeps scratch data, so each run gets a new planner.
         var thread = new Thread(() =>
         {
             try
             {
-                var agenda = new AgendaPlanner(this.Data, this.Workshops) { MayChooseRestDays = mayChoose }.Build(snapshot, plan, DateTime.UtcNow, cancel: source.Token);
+                var agenda = new AgendaPlanner(this.Data, this.Workshops) { MayChooseRestDays = mayChoose, Progress = Progress }.Build(snapshot, plan, DateTime.UtcNow, cancel: source.Token);
                 Plugin.Framework.RunOnTick(() =>
                 {
                     if (this.planning == source)
@@ -137,7 +156,11 @@ public sealed class IslandTracker : IDisposable
             catch (Exception ex)
             {
                 Plugin.Log.Error(ex, "Could not calculate the agenda");
-                Plugin.Framework.RunOnTick(() => this.planning = this.planning == source ? null : this.planning);
+                Plugin.Framework.RunOnTick(() =>
+                {
+                    if (this.planning == source)
+                        (this.planning, this.analysis) = (null, null);
+                });
                 result.TrySetResult(null);
             }
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Island Steward agenda" };
@@ -165,7 +188,11 @@ public sealed class IslandTracker : IDisposable
     private void ChooseAnimals()
     {
         if (this.Snapshot is not { } s || this.Plan is not { } plan || this.Agenda is not { } agenda)
+        {
+            this.analysis = null;
             return;
+        }
+
         var key = string.Join('|', WorkshopData.SeasonNumber(DateTime.UtcNow), s.Rank, s.VisionRow, s.Pasture.Level, s.CanFly, JsonSerializer.Serialize(new
         {
             Workshops = s.Workshops.Select(w => w.Level), Granaries = s.Granaries.Select(g => g.Level), Landmarks = s.Landmarks.Count(l => l.Id != 0 && !l.Constructing),
@@ -178,11 +205,19 @@ public sealed class IslandTracker : IDisposable
         this.chosenFor = key;
         this.choosing?.Cancel();
         var source = this.choosing = new CancellationTokenSource();
+        var crafts = this.craftWork;
+        void Progress(double done, double all)
+        {
+            if (this.choosing == source && this.planning == null)
+                this.analysis = new("Comparing the animals", (float)((crafts + done) / (crafts + all)));
+        }
+
+        Progress(0, AgendaPlanner.PastureWork(s));
         new Thread(() =>
         {
             try
             {
-                var pasture = new AgendaPlanner(this.Data, this.Workshops).BuildPasture(s, plan, agenda, DateTime.UtcNow, source.Token);
+                var pasture = new AgendaPlanner(this.Data, this.Workshops) { Progress = Progress }.BuildPasture(s, plan, agenda, DateTime.UtcNow, source.Token);
                 Plugin.Framework.RunOnTick(() =>
                 {
                     if (this.choosing != source)
@@ -190,6 +225,8 @@ public sealed class IslandTracker : IDisposable
                     this.Pasture = pasture;
                     this.PastureAt = DateTime.UtcNow;
                     this.Analyzing = false;
+                    if (this.planning == null)
+                        this.analysis = null;
                 });
             }
             catch (OperationCanceledException)
@@ -200,6 +237,7 @@ public sealed class IslandTracker : IDisposable
             {
                 Plugin.Log.Error(ex, "Could not choose the animals");
                 this.Analyzing = false;
+                this.analysis = null;
             }
         }) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "Island Steward pasture" }.Start();
     }

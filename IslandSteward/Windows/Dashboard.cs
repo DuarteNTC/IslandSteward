@@ -15,7 +15,15 @@ public sealed partial class Dashboard(IDashboardHost host)
 {
     public enum Page { Today, Workshops, Shopping, Farm, Pasture, Goals, Quests, Island, History }
 
-    private const float MenuWidth = 190, NarrowMenu = 56, NarrowWindow = 760;
+    private const float MenuWidth = 208, NarrowMenu = 56, NarrowWindow = 760, HeaderSky = 150;
+
+    // The pages in the order of the menu.
+    private static readonly (string Group, (Page Page, Pic Pic, string Text)[] Pages)[] Menu =
+    [
+        ("Every day", [(Page.Today, Pic.Today, "Today"), (Page.Workshops, Pic.Workshop, "Workshops"), (Page.Shopping, Pic.List, "Shopping list")]),
+        ("On the island", [(Page.Island, Pic.Island, "My island"), (Page.Pasture, Pic.Pasture, "Pasture"), (Page.Farm, Pic.Farm, "Farm EXP")]),
+        ("The way to rank 20", [(Page.Goals, Pic.Goals, "Goals"), (Page.Quests, Pic.Quests, "Quests"), (Page.History, Pic.History, "History")]),
+    ];
 
     private List<Chore> chores = [];
 
@@ -31,18 +39,16 @@ public sealed partial class Dashboard(IDashboardHost host)
     {
         if (host.Snapshot == null || host.Plan == null)
         {
-            ImGui.SetCursorPos(Ui.Size(24, 24));
-            using var group = ImRaii.Group();
-            Ui.Title("Welcome to Island Steward");
-            Ui.Note("Travel to your own Island Sanctuary once, so the plugin can read it.");
+            this.DrawWelcome();
+            Ui.EndFrame();
             return;
         }
 
-        this.chores = Chores.Today(this.Snapshot, this.Plan, host.Agenda, host.GranaryDays, DateTime.UtcNow);
+        this.chores = Chores.Today(this.Snapshot, this.Plan, host.Agenda, host.GranaryDays, host.UtcNow);
         var narrow = ImGui.GetContentRegionAvail().X < NarrowWindow * Ui.Scale;
         using (ImRaii.PushColor(ImGuiCol.ChildBg, Ui.Side))
         using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 0))
-        using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, narrow ? Ui.Size(6, 10) : Ui.Size(12, 12)))
+        using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, narrow ? Ui.Size(6, 10) : Ui.Size(10, 10)))
         // No scrollbar, because it would make the menu narrower. In a very low window the mouse wheel still scrolls.
         using (var menu = ImRaii.Child("menu", new Vector2((narrow ? NarrowMenu : MenuWidth) * Ui.Scale, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar))
         {
@@ -51,106 +57,196 @@ public sealed partial class Dashboard(IDashboardHost host)
         }
 
         ImGui.SameLine(0, 0);
-        using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Ui.Size(18, 16)))
+        using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Ui.Size(16, 15)))
             Ui.ScrollPage("page" + this.Current, this.DrawPage);
 
         Ui.EndFrame();
     }
 
+    /// <summary>Before the plugin has seen the island.</summary>
+    private void DrawWelcome()
+    {
+        var (min, size) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
+        var list = ImGui.GetWindowDrawList();
+        Art.DrawSky(list, min, min + size);
+        ImGui.SetCursorPos(Ui.Size(24, 48));
+        Ui.Box("welcome", "welcome", Math.Min(ImGui.GetContentRegionAvail().X - (24 * Ui.Scale), 440 * Ui.Scale), Ui.Bubble, () =>
+        {
+            using var color = ImRaii.PushColor(ImGuiCol.Text, Ui.PaperText);
+            Ui.Title("Welcome to Island Steward");
+            Ui.Note("Travel to your own Island Sanctuary once, so the plugin can read it.", Ui.PaperMuted);
+        });
+        var width = 327 * Ui.Scale;
+        if (ImGui.GetCursorScreenPos().Y < min.Y + size.Y - (width * Art.PanelTop))
+        {
+            var at = new Vector2(min.X + (70 * Ui.Scale), min.Y + size.Y - (width * Art.PanelTop));
+            Art.Draw(list, Pic.Raccoon, at, width);
+        }
+    }
+
     private void DrawLogo(bool narrow)
     {
-        if (host.Logo is not { } logo)
-            return;
-        var size = new Vector2((narrow ? 36 : 40) * Ui.Scale);
-        if (narrow)
-            ImGui.SetCursorPosX((ImGui.GetWindowWidth() - size.X) / 2);
+        var size = (narrow ? 40 : 76) * Ui.Scale;
         var top = ImGui.GetCursorPosY();
-        ImGui.Image(logo, size);
+        var at = ImGui.GetCursorScreenPos();
+        Art.Draw(ImGui.GetWindowDrawList(), Pic.Logo, narrow ? at + new Vector2((ImGui.GetContentRegionAvail().X - size) / 2, 0) : at - Ui.Size(3, 5), size);
         if (!narrow)
         {
-            ImGui.SameLine();
-            using (Ui.HeadingFont())
-            {
-                ImGui.SetCursorPosY(top + ((size.Y - ImGui.GetTextLineHeight()) / 2));
-                ImGui.Text("Island Steward");
-            }
+            using var font = Ui.SectionFont();
+            var line = ImGui.GetTextLineHeight() * .92f;
+            var text = at + new Vector2(size + (4 * Ui.Scale), (size / 2) - line - (4 * Ui.Scale));
+            ImGui.GetWindowDrawList().AddText(text, ImGui.GetColorU32(Ui.Text), "Island");
+            ImGui.GetWindowDrawList().AddText(text + new Vector2(0, line), ImGui.GetColorU32(Ui.Text), "Steward");
         }
 
-        ImGui.SetCursorPosY(top + size.Y + (10 * Ui.Scale));
+        ImGui.SetCursorPosY(top + size - (narrow ? -6 : 3) * Ui.Scale);
     }
 
     private void DrawMenu(bool narrow)
     {
         this.DrawLogo(narrow);
-        this.MenuItem(Page.Today, FontAwesomeIcon.Star, "Today", narrow, this.chores.Sum(c => c.Tasks) + (Chores.MissingToGather(host.Agenda).Count > 0 ? 1 : 0));
-        this.MenuItem(Page.Workshops, FontAwesomeIcon.Hammer, "Workshops", narrow);
-        this.MenuItem(Page.Shopping, FontAwesomeIcon.ShoppingBasket, "Shopping list", narrow);
-        this.MenuItem(Page.Farm, FontAwesomeIcon.Leaf, "Farm EXP", narrow);
-        this.MenuItem(Page.Pasture, FontAwesomeIcon.Paw, "Pasture", narrow, host.Pasture?.Animals.Sum(a => a.Urgent) ?? 0);
-        this.MenuItem(Page.Goals, FontAwesomeIcon.Flag, "Goals", narrow);
-        this.MenuItem(Page.Quests, FontAwesomeIcon.Scroll, "Quests", narrow, Quests.Open(this.Snapshot) != null ? 1 : 0);
-        this.MenuItem(Page.Island, FontAwesomeIcon.Umbrella, "My island", narrow);
-        this.MenuItem(Page.History, FontAwesomeIcon.History, "History", narrow);
-        if (MenuButton(FontAwesomeIcon.Cog, "Settings", narrow, false, 0))
-            host.OpenSettings();
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(8, 2)))
+        {
+            foreach (var (group, pages) in Menu)
+            {
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (6 * Ui.Scale));
+                if (!narrow)
+                {
+                    using var color = ImRaii.PushColor(ImGuiCol.Text, Ui.Group);
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (8 * Ui.Scale));
+                    Ui.Strong(group);
+                }
+
+                foreach (var (page, pic, text) in pages)
+                {
+                    var badge = page switch
+                    {
+                        Page.Today => this.OpenThings().Count,
+                        Page.Pasture => host.Pasture?.Animals.Sum(a => a.Urgent) ?? 0,
+                        Page.Quests => Quests.Open(this.Snapshot) != null ? 1 : 0,
+                        _ => 0,
+                    };
+                    if (MenuButton(pic, text, narrow, this.Current == page, badge))
+                        this.Current = page;
+                }
+            }
+
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (6 * Ui.Scale));
+            var bottom = ImGui.GetWindowHeight() - (narrow ? 0 : Ui.PanelHeight("rank")) - ((MenuItem + 16) * Ui.Scale);
+            ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), bottom)); // at the bottom, unless the window is too low for that
+            if (MenuButton(Pic.Settings, "Settings", narrow, false, 0))
+                host.OpenSettings();
+        }
+
         if (narrow)
             return;
 
-        // The box sits at the bottom, unless the window is too low for that.
-        ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY() + (6 * Ui.Scale), ImGui.GetWindowHeight() - Ui.PanelHeight("rank") - (12 * Ui.Scale)));
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (4 * Ui.Scale));
         Ui.Panel("rank", () =>
         {
+            using var tight = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(7, 5));
             var s = this.Snapshot;
+            var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
             Ui.Heading($"Rank {s.Rank}");
             if (s.Rank < Planner.MaxRank)
             {
                 var needed = host.Data.RankExp[s.Rank - 1];
-                Ui.Bar((float)s.Exp / needed, 8);
-                Ui.Note($"{s.Exp:N0} / {needed:N0} EXP");
+                var part = $"{100 * s.Exp / needed}%";
+                ImGui.SameLine();
+                ImGui.SetCursorPosX(right - ImGui.CalcTextSize(part).X);
+                ImGui.TextDisabled(part);
+                Ui.Bar((float)s.Exp / needed, 11);
+                Ui.Tooltip($"{s.Exp:N0} of {needed:N0} EXP");
             }
 
-            Ui.Icon(FontAwesomeIcon.Coins, ImGui.GetCursorScreenPos() + new Vector2(ImGui.GetTextLineHeight() / 2), Ui.Accent);
-            ImGui.Dummy(new Vector2(ImGui.GetTextLineHeight()));
-            ImGui.SameLine(0, 7 * Ui.Scale);
-            ImGui.Text($"{s.SeafarerCowries:N0} cowries");
+            var line = 26 * Ui.Scale;
+            Art.Item(Pic.Cowries, line);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((line - ImGui.GetTextLineHeight()) / 2));
+            Ui.Strong($"{s.SeafarerCowries:N0} cowries");
         });
     }
 
-    private void MenuItem(Page page, FontAwesomeIcon icon, string text, bool narrow, int badge = 0)
-    {
-        if (MenuButton(icon, text, narrow, this.Current == page, badge))
-            this.Current = page;
-    }
+    private const float MenuItem = 38;
 
-    private static bool MenuButton(FontAwesomeIcon icon, string text, bool narrow, bool on, int badge)
+    private static bool MenuButton(Pic pic, string text, bool narrow, bool on, int badge)
     {
-        bool clicked;
-        using (ImRaii.PushColor(ImGuiCol.Button, on ? Ui.Raised : default))
-        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(8, 4)))
-            clicked = ImGui.Button("##" + text, new Vector2(ImGui.GetContentRegionAvail().X, 40 * Ui.Scale));
+        var clicked = ImGui.InvisibleButton("##" + text, new Vector2(ImGui.GetContentRegionAvail().X, MenuItem * Ui.Scale));
+        var hovered = ImGui.IsItemHovered();
         var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         var middle = (min.Y + max.Y) / 2;
         var list = ImGui.GetWindowDrawList();
-        Ui.Icon(icon, new Vector2(narrow ? (min.X + max.X) / 2 : min.X + (22 * Ui.Scale), middle), on ? Ui.Accent : Ui.Muted);
+        if (on)
+            Ui.Plate(list, min, max, Ui.Picked);
+        else if (hovered)
+            list.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(1, 1, 1, .08f)), 9 * Ui.Scale);
+        Art.DrawCentered(list, pic, new Vector2(narrow ? (min.X + max.X) / 2 : min.X + (24 * Ui.Scale), middle), 32 * Ui.Scale);
         if (!narrow)
-            list.AddText(new Vector2(min.X + (42 * Ui.Scale), middle - (ImGui.GetTextLineHeight() / 2)), ImGui.GetColorU32(on ? Ui.Text : Ui.Muted), text);
+        {
+            using var font = on ? Ui.StrongFont() : null;
+            list.AddText(new Vector2(min.X + (51 * Ui.Scale), MathF.Round(middle - (ImGui.GetTextLineHeight() / 2))), ImGui.GetColorU32(on ? Ui.White : Ui.MenuText), text);
+        }
         else
             Ui.Tooltip(text);
         if (badge > 0)
         {
+            using var font = Ui.StrongFont();
             var number = $"{badge}";
-            var radius = (narrow ? 8 : 11) * Ui.Scale;
+            var radius = (narrow ? 8 : 10) * Ui.Scale;
             var center = narrow ? new Vector2(max.X - radius, min.Y + radius) : new Vector2(max.X - radius - (8 * Ui.Scale), middle);
-            list.AddCircleFilled(center, radius, ImGui.GetColorU32(Ui.Red));
+            list.AddCircleFilled(center, radius + Ui.Pixels(1.5f), ImGui.GetColorU32(Ui.Ink));
+            Ui.FillCircle(list, center, radius, Ui.Primary.Top, Ui.Primary.Bottom);
             list.AddText(center - (ImGui.CalcTextSize(number) / 2), ImGui.GetColorU32(Ui.White), number);
         }
 
         return clicked;
     }
 
+    /// <summary>The sky at the top of a page. It ends in the colour of the window.</summary>
+    /// <param name="dim">How much darker it is, for text on it.</param>
+    private static void DrawSky(float height, float dim = 0)
+    {
+        // Up to the edges, although the content of a page does not go that far.
+        var min = ImGui.GetWindowPos();
+        var max = min + ImGui.GetWindowSize();
+        var list = ImGui.GetWindowDrawList();
+        var top = min.Y - ImGui.GetScrollY();
+        var bottom = top + (height * Ui.Scale);
+        list.PushClipRect(min, max, false);
+        Art.DrawSky(list, new Vector2(min.X, top), new Vector2(max.X, bottom));
+        if (dim > 0)
+            list.AddRectFilled(new Vector2(min.X, top), new Vector2(max.X, bottom), ImGui.GetColorU32(Ui.Back with { W = dim }));
+        var (clear, solid) = (ImGui.GetColorU32(Ui.Back with { W = 0 }), ImGui.GetColorU32(Ui.Back));
+        list.AddRectFilledMultiColor(new Vector2(min.X, bottom - (height * .55f * Ui.Scale)), new Vector2(max.X, bottom + 1), clear, clear, solid, solid);
+        list.PopClipRect();
+    }
+
+    private static void Header(Pic pic, string title, string note)
+    {
+        var top = ImGui.GetCursorPosY();
+        var size = 58 * Ui.Scale;
+        Art.Item(pic, size);
+        ImGui.SetCursorPosY(top);
+        using (ImRaii.TextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - (54 * Ui.Scale))) // not over the star
+        using (ImRaii.Group())
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Ui.Size(10, 3)))
+        {
+            using (Ui.TitleFont())
+                ImGui.TextUnformatted(title);
+            using (ImRaii.PushColor(ImGuiCol.Text, Ui.Text)) // light enough for the clouds behind it
+                ImGui.TextUnformatted(note);
+        }
+
+        ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), top + size) + (6 * Ui.Scale));
+    }
+
     private void DrawPage()
     {
-        this.DrawBanners();
+        if (this.Current != Page.Today)
+        {
+            DrawSky(HeaderSky, .4f);
+            this.DrawBanners(); // on the Today page the raccoon tells this
+        }
+
         switch (this.Current)
         {
             case Page.Today:
@@ -193,16 +289,27 @@ public sealed partial class Dashboard(IDashboardHost host)
         else if (this.Current != Page.History && host is { NewReport: true, Reports: [var report, ..] })
         {
             // The end of a job, until the player clicks it away or opens its report.
-            var (icon, color, title) = report.Problems > 0 ? (FontAwesomeIcon.ExclamationTriangle, Ui.Orange, report.Steps.Count > 1 ? $"{report.Name}: not everything worked" : $"{report.Name}: that did not work")
-                : report.Stopped ? (FontAwesomeIcon.Stop, Ui.Grey, $"{report.Name}: stopped") : (FontAwesomeIcon.Check, Ui.Green, $"{report.Name}: finished");
-            Banner("report", icon, color, title, host.LastError is { } error ? error + "\n" + report.Summary() : report.Summary(), "See log", false, () => this.Current = Page.History, host.Dismiss);
+            var (icon, color) = report.Problems > 0 ? (FontAwesomeIcon.ExclamationTriangle, Ui.Orange) : report.Stopped ? (FontAwesomeIcon.Stop, Ui.Grey)
+                : report.Idle != null ? (FontAwesomeIcon.InfoCircle, Ui.Blue) : (FontAwesomeIcon.Check, Ui.Green);
+            var (title, text) = this.Tell(report);
+            Banner("report", icon, color, title, text, "See log", false, () => this.Current = Page.History, host.Dismiss);
         }
 
         if (!host.Live)
-            Banner("away", FontAwesomeIcon.Umbrella, Ui.Blue, "You are away from your island", $"This is how it looked on {this.Snapshot.TakenAt:g}. The buttons work once you are there.", null, false, null);
+            Banner("away", FontAwesomeIcon.Umbrella, Ui.Blue, AwayTitle, this.Away, null, false, null);
         else if (!host.CanWalk)
-            Banner("walk", FontAwesomeIcon.ShoePrints, Ui.Orange, "The plugin cannot walk yet", "Install and turn on the plugin vnavmesh. It finds the way.", null, false, null);
+            Banner("walk", FontAwesomeIcon.ShoePrints, Ui.Orange, NoWayTitle, NoWay, null, false, null);
     }
+
+    private const string AwayTitle = "You are away from your island", NoWayTitle = "The plugin cannot walk yet", NoWay = "Install and turn on the plugin vnavmesh. It finds the way.";
+
+    private string Away => $"This is how it looked on {this.Snapshot.TakenAt.ToString("d MMM, HH:mm", English)}. The buttons work once you are there.";
+
+    /// <summary>How a job ended. Always why, never only that it is over: a job that ends at once looks broken without its reason.</summary>
+    private (string Title, string Text) Tell(JobReport report) => (
+        report.Problems > 0 ? report.Steps.Count > 1 ? $"{report.Name}: not everything worked" : $"{report.Name}: that did not work"
+            : report.Stopped ? $"{report.Name}: stopped" : report.Idle != null ? $"{report.Name}: nothing to do right now" : $"{report.Name}: finished",
+        report.Idle ?? string.Join("\n", new[] { host.LastError ?? report.Told, report.Summary() }.Where(t => t.Length > 0)));
 
     private static void Banner(string id, FontAwesomeIcon icon, Vector4 color, string title, string text, string? button, bool danger, Action? click, Action? close = null) => Ui.Panel(id, () =>
     {
@@ -237,15 +344,16 @@ public sealed partial class Dashboard(IDashboardHost host)
     });
 
     /// <summary>A button that starts a job. It explains itself, and is grey when it cannot work.</summary>
-    private void JobButton(JobKind job, string label, Vector2 size, bool primary = false, FontAwesomeIcon? icon = null)
+    /// <param name="blocked">Why the job would have nothing to do now. Null if it can run.</param>
+    private void JobButton(JobKind job, string label, Vector2 size, bool primary = false, FontAwesomeIcon? icon = null, string? blocked = null, Pic? pic = null)
     {
-        using (ImRaii.Disabled(this.Busy || !host.Live))
+        using (ImRaii.Disabled(this.Busy || !host.Live || blocked != null))
         {
-            if (Ui.Button($"{label}##{job}", size, primary, icon))
+            if (Ui.Button($"{label}##{job}", size, primary, icon, pic: pic))
                 host.Start(job);
         }
 
-        Ui.Tooltip(!host.Live ? "Go to your island first." : this.Busy ? "Something is running already." : this.Explain(job));
+        Ui.Tooltip(!host.Live ? "Go to your island first." : this.Busy ? "Something is running already." : blocked ?? this.Explain(job));
     }
 
     private string Explain(JobKind job)
