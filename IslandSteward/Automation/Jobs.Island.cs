@@ -26,7 +26,7 @@ public sealed partial class Jobs
     /// <summary>From here every animal is close enough to be seen.</summary>
     private static readonly Vector3 PastureMiddle = new(-335, 49.5f, 145);
 
-    private const int SweetfeedRecipe = 61, ApplesPerCraft = 3, SeedPrice = 2, FullWater = Chores.FullWater;
+    private const int SweetfeedRecipe = 61, ApplesPerCraft = 3, SeedPrice = Chores.SeedPrice, FullWater = Chores.FullWater;
 
     /// <summary>
     /// Everything the plugin can do on the island. It first decides what the workshops will make. The recipes of those crafts then say
@@ -55,7 +55,7 @@ public sealed partial class Jobs
                 await this.ReadAgenda(cancel);
                 agendaRead = true;
             }
-            catch (JobException ex)
+            catch (JobException ex) when (ex is not LeftIslandException)
             {
                 problem = ex;
             }
@@ -95,11 +95,11 @@ public sealed partial class Jobs
                 await job(token);
                 runner.EndStep();
             }
-            catch (JobException ex)
+            catch (JobException ex) when (ex is not LeftIslandException)
             {
                 failed.Add($"{name}: {ex.Message}");
                 runner.FailStep(name, ex.Message);
-                await Runner.Wait(500, token); // Ends the whole job if the player left the island.
+                await Runner.Wait(500, token);
             }
 
             await CloseWindows(token);
@@ -156,7 +156,14 @@ public sealed partial class Jobs
         }
 
         if (GameActions.Plots().Any(p => p.Seed == 0))
+        {
             problem = Join(problem, await this.Sow(this.CurrentPlan?.Plant ?? [], token));
+
+            // Without new seeds, because of the price or because the shop did not open, the seeds at hand are still better than an empty plot.
+            tracker.ReadNow();
+            if (GameActions.Plots().Any(p => p.Seed == 0) && this.PlanWithoutBuying?.Plant.Where(p => !p.ForAgenda).ToList() is { Count: > 0 } atHand)
+                problem = Join(problem, await this.Sow(atHand, token));
+        }
 
         await this.Water(token);
         if (problem != null)
@@ -322,7 +329,7 @@ public sealed partial class Jobs
                 await step(goal, token);
                 worked++;
             }
-            catch (JobException ex)
+            catch (JobException ex) when (ex is not LeftIslandException)
             {
                 failed.Add($"{goal.Name}: {ex.Message}");
                 await Runner.Wait(500, token);
@@ -377,7 +384,7 @@ public sealed partial class Jobs
         }
 
         if (harvested > 0)
-            runner.Say($"Harvested {harvested} plots.");
+            runner.Say($"Harvested {Plots(harvested)}.");
         return ripe.Count == 0 ? null : "Could not harvest plot " + string.Join(", ", ripe.Select(p => p.Slot + 1)) + ".";
 
         // The surely ripe ones first.
@@ -388,8 +395,10 @@ public sealed partial class Jobs
     /// <summary>Sows what it can. Returns what went wrong with buying seeds, so that watering still happens.</summary>
     private async Task<string?> Sow(IReadOnlyList<PlantChoice> choices, CancellationToken token)
     {
-        var sown = 0;
         var sownNow = new Dictionary<int, int>(); // per crop, kept while gathering seeds in between
+        var extra = choices.Where(c => !c.ForAgenda).Sum(c => c.Plots);
+        if (extra > 0)
+            runner.Say($"The crafts of this week and next do not need {Plots(extra)}, so what you will have least of goes there.");
         choices = [.. choices.GroupBy(c => c.Crop.Row).Select(g => g.First() with { Plots = g.Sum(c => c.Plots) })];
         var problem = await this.BuyMissingSeeds(choices, token);
 
@@ -413,7 +422,6 @@ public sealed partial class Jobs
                     if (!await this.UseOnPlot(plot, "Sowing", () => GameActions.Plots()[plot.Slot].Seed != 0, token))
                         throw new JobException($"Could not sow in plot {plot.Slot + 1}.");
                     sownNow[choice.Crop.Row] = sownNow.GetValueOrDefault(choice.Crop.Row) + 1;
-                    sown++;
                 }
             }
 
@@ -423,14 +431,15 @@ public sealed partial class Jobs
             await this.Gather(toGather, token);
         }
 
-        runner.Say($"Sowed {sown} plots.");
+        if (sownNow.Count > 0)
+            runner.Say($"Sowed {Plots(sownNow.Values.Sum())}: {string.Join(", ", choices.Where(c => sownNow.ContainsKey(c.Crop.Row)).Select(c => $"{sownNow[c.Crop.Row]} {Planner.Short(c.Crop.Crop)}"))}.");
         return problem;
     }
 
     /// <summary>Returns what went wrong: the seeds that are there can still be sown.</summary>
     private async Task<string?> BuyMissingSeeds(IEnumerable<PlantChoice> choices, CancellationToken token)
     {
-        var toBuy = choices.Where(c => c.Crop.Bought).Select(c => (c.Crop, Count: c.Plots - GameActions.Count(c.Crop.SeedId))).Where(c => c.Count > 0).ToList();
+        var toBuy = choices.Where(c => c.Crop.Bought).Select(c => (c.Crop, Count: c.Plots - GameActions.Count(c.Crop.SeedId), c.ForAgenda)).Where(c => c.Count > 0).ToList();
         if (toBuy.Count == 0)
             return null;
         try
@@ -438,12 +447,14 @@ public sealed partial class Jobs
             await this.BuySeeds(toBuy, token);
             return null;
         }
-        catch (JobException ex)
+        catch (JobException ex) when (ex is not LeftIslandException)
         {
             await CloseWindows(token);
             return ex.Message;
         }
     }
+
+    private static string Plots(int count) => count == 1 ? "1 plot" : $"{count} plots";
 
     private async Task Water(CancellationToken token)
     {
@@ -780,7 +791,7 @@ public sealed partial class Jobs
     }
 
     /// <summary>Buys seeds from the Produce Producer. Counts are how many are still lacking.</summary>
-    private async Task BuySeeds(List<(CropInfo Crop, int Count)> seeds, CancellationToken token)
+    private async Task BuySeeds(List<(CropInfo Crop, int Count, bool ForAgenda)> seeds, CancellationToken token)
     {
         const string window = "ShopExchangeCurrency";
         const int firstName = 90, firstPrice = 334;
@@ -788,7 +799,7 @@ public sealed partial class Jobs
         if (GameActions.Count(SeafarerCowrie) < cost)
             throw new JobException($"The seeds cost {cost} seafarer's cowries, and you have fewer.");
 
-        if (!await this.MaySpend(new(SpendKind.Seeds, "Buy seeds?", [.. seeds.Select(s => ($"{s.Count} {Planner.Short(s.Crop.Seed)}", s.Count * SeedPrice))], GameActions.Count(SeafarerCowrie)), token))
+        if (!await this.MaySpend(new(SpendKind.Seeds, "Buy seeds?", [.. seeds.Select(s => ($"{s.Count} {Planner.Short(s.Crop.Seed)}{(s.ForAgenda ? string.Empty : ", for your stock")}", s.Count * SeedPrice))], GameActions.Count(SeafarerCowrie)), token))
         {
             runner.Say("You chose not to buy seeds.");
             return;
@@ -803,7 +814,7 @@ public sealed partial class Jobs
 
         try
         {
-            foreach (var (crop, count) in seeds)
+            foreach (var (crop, count, _) in seeds)
             {
                 var name = Plugin.DataManager.GetExcelSheet<Item>().GetRow(crop.SeedId).Name.ExtractText();
                 var index = Enumerable.Range(0, Math.Max(0, GameActions.WindowNumber(window, 4))).FirstOrDefault(i => GameActions.WindowText(window, firstName + i) == name, -1);

@@ -23,8 +23,13 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
     /// <summary>Answers for the agenda may still be on their way, so wait for them before showing another day.</summary>
     private bool agendaBusy;
 
-    private AgendaPlan? CurrentPlan => (this.chosen ?? tracker.Agenda) is { } plan && tracker is { Snapshot: { } s, Plan: { } goals }
-        ? tracker.AgendaPlanner.Update(plan, s, goals, DateTime.UtcNow) : tracker.Agenda;
+    private AgendaPlan? CurrentPlan => this.PlanNow(true);
+
+    /// <summary>The same plan, but with no seeds for the stock that would have to be bought first.</summary>
+    private AgendaPlan? PlanWithoutBuying => this.PlanNow(false);
+
+    private AgendaPlan? PlanNow(bool mayBuy) => (this.chosen ?? tracker.Agenda) is { } plan && tracker is { Snapshot: { } s, Plan: { } goals }
+        ? tracker.AgendaPlanner.Update(plan, s, goals, DateTime.UtcNow, mayBuy) : tracker.Agenda;
 
     /// <summary>Gathers until every item has reached the given stock, and tells what came in.</summary>
     public Task Gather(Dictionary<string, int> targets, CancellationToken token) => this.TellGathered(targets.Keys, () => this.GatherAll(targets, token));
@@ -439,7 +444,7 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
             {
                 await this.GoToNpc(npc, token, attempt == 0 ? 3.5f : 2);
             }
-            catch (JobException) when (attempt > 0)
+            catch (JobException ex) when (attempt > 0 && ex is not LeftIslandException)
             {
                 // Something is in the way, such as a counter. Then it clicks from here.
             }

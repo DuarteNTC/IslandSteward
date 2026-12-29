@@ -11,7 +11,10 @@ using IslandSteward.Planning;
 namespace IslandSteward.Automation;
 
 /// <summary>A job cannot go on. The message is shown to the player.</summary>
-public sealed class JobException(string message) : Exception(message);
+public class JobException(string message) : Exception(message);
+
+/// <summary>The character logged out or left the island. Nothing may go on after this, also not a job that tries something else when a part fails.</summary>
+public sealed class LeftIslandException() : JobException("You are no longer on your island.");
 
 /// <summary>Runs one job at a time on the framework thread. Nothing here starts by itself: every job comes from a button.</summary>
 public sealed class Runner : IDisposable
@@ -112,7 +115,7 @@ public sealed class Runner : IDisposable
             }
             catch (Exception ex)
             {
-                this.LastError = "Something went wrong. Details are in /xllog.";
+                this.LastError = IslandReader.IsOnOwnIsland() ? "Something went wrong. Details are in /xllog." : new LeftIslandException().Message;
                 Plugin.Log.Error(ex, "Job {Name} failed", name);
                 this.Say(this.LastError);
                 report.EndStep(StepState.Problem);
@@ -217,7 +220,7 @@ public sealed class Runner : IDisposable
             await Plugin.Framework.DelayTicks(1, token);
             token.ThrowIfCancellationRequested();
             if (!IslandReader.IsOnOwnIsland() && !(ScenesExpected && GameActions.InScene))
-                throw new JobException("You are no longer on your island.");
+                throw new LeftIslandException();
             ReadOn();
         }
         while (Environment.TickCount64 < end);

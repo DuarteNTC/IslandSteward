@@ -340,6 +340,54 @@ Check("not in paid care", FeedingRules.ShouldFeed(0, 0, true), false);
     var early = supplier.Update(supplied, island with { Crops = [new(0, 0, 3, 0, false, false), .. island.Crops.Skip(1)], Sown = [new(0, 0, now), .. island.Sown.Skip(1)] }, goals, now);
     Check("with an empty plot it is planted now", Line(early, "Island Popoto")!.State, SupplyState.DoNow);
     Check("and first of all", early.Plant[0].Crop.Crop, "Island Popoto");
+    // Plots that no craft needs: what will be scarcest goes there, not one crop everywhere.
+    var unsown = island with
+    {
+        Rank = 16, SeafarerCowries = 20000, Cropland = new(3, 0, false),
+        Crops = [.. island.Crops.Select((x, i) => i < 18 ? new CropState(0, 0, 3, 0, false, false) : x)], Sown = [.. island.Sown.Select((x, i) => i < 18 ? new SownPlot(0, 0, now) : x)],
+        Stock = island.Stock.ToDictionary(x => x.Key, x => x.Key == data.Item("Island Pumpkin Seeds").Id ? 121
+            : new[] { "Island Parsnip", "Island Onion", "Island Cabbage", "Isleberry", "Island Paprika", "Island Wheat" }.Any(c => data.Item(c).Id == x.Key) ? 25 : x.Value),
+    };
+    var stocked = supplier.Update(supplied, unsown, goals, now).Plant;
+    Check("every empty plot gets something", stocked.Sum(p => p.Plots), 18);
+    Check("what the crafts need comes first", stocked.TakeWhile(p => p.ForAgenda).Count(), stocked.Count(p => p.ForAgenda));
+    Check("the rest is a mix", stocked.Count(p => !p.ForAgenda) >= 5 && stocked.Where(p => !p.ForAgenda).All(p => p.Plots <= 4), true);
+    Check("and not the crop with the most seeds, of which there is enough", stocked.Any(p => !p.ForAgenda && p.Crop.Crop == "Island Pumpkin"), false);
+    Check("without buying, only seeds at hand go there", supplier.Update(supplied, unsown, goals, now, false).Plant.Where(p => !p.ForAgenda).All(p => unsown.Stock.GetValueOrDefault(p.Crop.SeedId) >= p.Plots), true);
+    Check("with few cowries nothing is bought for the stock", supplier.Update(supplied, unsown with { SeafarerCowries = 500 }, goals, now).Plant.Where(p => !p.ForAgenda).All(p => unsown.Stock.GetValueOrDefault(p.Crop.SeedId) >= p.Plots), true);
+    Check("no seed is chosen that the rank does not allow", supplier.Update(supplied, unsown with { Rank = 7 }, goals, now).Plant.Where(p => !p.ForAgenda).ToList() is { Count: > 0 } low && low.All(p => p.Crop.Rank <= 7), true);
+
+    var luck = new Random(11);
+    var broken = new List<string>();
+    for (var n = 0; n < 400; n++)
+    {
+        var rank = luck.Next(5, 21);
+        var some = unsown with
+        {
+            Rank = rank, SeafarerCowries = luck.Next(3) == 0 ? luck.Next(600) : luck.Next(2000),
+            Crops = [.. Enumerable.Range(0, 20).Select(_ => new CropState(luck.Next(2) == 0 ? 0 : luck.Next(1, 21), 1, 3, 0, false, false))],
+            Stock = unsown.Stock.ToDictionary(x => x.Key, x => workshopData.Crops.Any(y => y.SeedId == x.Key) ? luck.Next(3) == 0 ? luck.Next(8) : 0 : workshopData.Crops.Any(y => data.Item(y.Crop).Id == x.Key) ? luck.Next(60) : x.Value),
+        };
+        some = some with { Sown = [.. some.Crops.Select(x => new SownPlot(x.Type, x.Growth, now.AddHours(-luck.Next(30))))] };
+        var plan16 = supplier.Update(supplied, some, goals, now);
+        var plots = some.Crops.Count(x => x.Type == 0);
+        var filler = plan16.Plant.Where(p => !p.ForAgenda).ToList();
+        int NeededPlots(PlantChoice p) => plan16.Plant.Where(x => x.ForAgenda && x.Crop == p.Crop).Sum(x => x.Plots);
+        int Lack(PlantChoice p) => Math.Max(0, p.Plots - Math.Max(0, some.Stock.GetValueOrDefault(p.Crop.SeedId) - NeededPlots(p)));
+        if (plan16.Plant.Sum(p => p.Plots) > plots)
+            broken.Add($"{n}: more than the empty plots");
+        if (filler.Any(p => !p.Crop.Bought && Lack(p) > 0))
+            broken.Add($"{n}: a seed would have to be gathered");
+        if (filler.Any(p => p.Crop.Rank > rank && Lack(p) > 0))
+            broken.Add($"{n}: a seed is not sold yet");
+        if (filler.Sum(Lack) is var buy and > 0 && some.SeafarerCowries - (buy * Chores.SeedPrice) < 500)
+            broken.Add($"{n}: too few cowries stay");
+        if (some.SeafarerCowries > 700 && rank >= 7 && plan16.Plant.Sum(p => p.Plots) < plots)
+            broken.Add($"{n}: a plot stays empty");
+    }
+
+    Check("plots for the stock, on 400 random islands: " + string.Join(", ", broken.Take(5)), broken.Count, 0);
+
     var noCoblyn = supplier.Update(supplied, island with { Animals = [new(1, 30, 1, false, false, false)] }, goals, now);
     var fang = Line(noCoblyn, "Sanctuary Fang")!;
     Check("without Coblyns it says to catch one", (fang.State, fang.Catch[0].Name), (SupplyState.DoNow, "Coblyn"));
@@ -683,7 +731,7 @@ void PrintAgenda(AgendaPlan a)
     foreach (var n in a.Needs.Where(n => n.Missing > 0))
         Console.WriteLine($"  missing {n.Missing} {n.Item} ({n.Have}/{n.Need}, {n.Source}, by {(n.By == DateTime.MaxValue ? "goal" : n.By.ToString("ddd dd HH:mm"))}{(n.Reachable ? "" : ", not reachable")})");
     Console.WriteLine("  TO DO\n    " + string.Join("\n    ", Chores.ToDo(a)));
-    Console.WriteLine("  plant " + string.Join(", ", a.Plant.Select(p => $"{p.Plots} {p.Crop.Crop}{(p.ForAgenda ? "" : " (EXP)")}")));
+    Console.WriteLine("  plant " + string.Join(", ", a.Plant.Select(p => $"{p.Plots} {p.Crop.Crop}{(p.ForAgenda ? "" : " (stock)")}")));
     Console.WriteLine("  granaries " + string.Join(", ", a.Granaries.Select(g => $"{g.Granary + 1}: {data.Expeditions.First(e => e.Id == g.Expedition).Name} ({g.Reason})")));
     a.Notes.ForEach(n => Console.WriteLine("  note: " + n));
 }

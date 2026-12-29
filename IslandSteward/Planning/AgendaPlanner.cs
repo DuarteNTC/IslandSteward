@@ -24,6 +24,7 @@ public sealed record AgendaNeed(string Item, uint Id, int Need, int Have, Source
     public int Missing => Math.Max(0, this.Need - this.Have);
 }
 
+/// <param name="ForAgenda">False for plots that no craft needs. They are for the stock.</param>
 public sealed record PlantChoice(CropInfo Crop, int Plots, bool ForAgenda);
 
 /// <param name="Expedition">Id in IslandData.Expeditions.</param>
@@ -50,6 +51,7 @@ public sealed record AgendaPlan(
 public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshops)
 {
     private const int Plenty = 100000;
+    private const int KeepCowries = 500; // so that seeds for the stock never take what the granaries need
     private const double WorthMoving = 1.02;
     private static readonly int[] GrooveCaps = [10, 15, 20, 25, 35, 45];
 
@@ -88,7 +90,8 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
     }
 
     /// <summary>Keeps the crafts of a plan, and works out again what they lack and what to plant for them, from the island as it is now.</summary>
-    public AgendaPlan Update(AgendaPlan plan, IslandSnapshot s, Plan goals, DateTime utcNow)
+    /// <param name="mayBuy">False leaves out seeds for the stock that would have to be bought first.</param>
+    public AgendaPlan Update(AgendaPlan plan, IslandSnapshot s, Plan goals, DateTime utcNow, bool mayBuy = true)
     {
         var season = WorkshopData.SeasonNumber(utcNow);
         var hours = (utcNow - WorkshopData.SeasonStart(season)).TotalHours;
@@ -97,7 +100,7 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
         var route = this.Route(c, days, plan.Spare);
         return plan with
         {
-            Granaries = this.ChoicesOf(c, route, days), Needs = this.Needs(c, days), Plant = this.ChoosePlants(c, days), Supply = this.Supply(c, days, route),
+            Granaries = this.ChoicesOf(c, route, days), Needs = this.Needs(c, days), Plant = this.ChoosePlants(c, days, mayBuy), Supply = this.Supply(c, days, route),
             Crops = this.CheckCrops(c, days), Fixes = this.FixCrops(c, days),
         };
     }
@@ -428,7 +431,8 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
     }
 
     /// <summary>Fills the empty plots: first what the agenda lacks, then any seeds that are there, for the EXP.</summary>
-    private List<PlantChoice> ChoosePlants(Context c, List<PlannedDay> days)
+    /// <summary>First what the crafts of both weeks would lack, then something for the stock.</summary>
+    private List<PlantChoice> ChoosePlants(Context c, List<PlannedDay> days, bool mayBuy = true)
     {
         var empty = c.Snapshot.Crops.Count(x => x.Type == 0);
         var result = new List<PlantChoice>();
@@ -440,16 +444,39 @@ public sealed partial class AgendaPlanner(IslandData data, WorkshopData workshop
             empty -= plots;
         }
 
-        foreach (var crop in workshops.Crops.OrderByDescending(x => c.Snapshot.Stock.GetValueOrDefault(x.SeedId)))
+        return [.. result, .. this.ForStock(c, days, result, empty, mayBuy)];
+    }
+
+    /// <summary>
+    /// Plots that no craft needs get what there will be least of after both weeks, so that the next plan has more crafts to choose from.
+    /// Always two plots together: a craft takes two of a crop, and one plot gives five.
+    /// </summary>
+    private List<PlantChoice> ForStock(Context c, List<PlannedDay> days, List<PlantChoice> needed, int empty, bool mayBuy)
+    {
+        var s = c.Snapshot;
+        var uses = this.UsesByMaterial(c, days);
+        var worth = workshops.Crops.ToDictionary(x => x, x => workshops.Crafts.Where(k => k.Rank <= s.Rank && k.Materials.ContainsKey(x.Crop)).Select(k => (double)k.Value / k.Hours).DefaultIfEmpty().Max());
+        var sown = needed.ToDictionary(n => n.Crop, n => n.Plots);
+        var seeds = workshops.Crops.ToDictionary(x => x, x => s.Stock.GetValueOrDefault(x.SeedId) - sown.GetValueOrDefault(x));
+        var left = workshops.Crops.Where(x => worth[x] > 0)
+            .ToDictionary(x => x, x => c.Stock(data, x.Crop) - c.Reserved.GetValueOrDefault(x.Crop) + ((this.Growing(c, x.Crop) + sown.GetValueOrDefault(x)) * WorkshopSolver.PlotYield) - uses.GetValueOrDefault(x.Crop, []).Sum(u => u.Count));
+        var toBuy = !mayBuy || s.Cropland.Level < 3 ? 0
+            : Math.Max(0, ((s.SeafarerCowries - KeepCowries) / Chores.SeedPrice) - seeds.Where(x => x.Key.Bought && x.Value < 0).Sum(x => -x.Value));
+
+        var result = new Dictionary<CropInfo, int>();
+        while (empty > 0 && left.Keys.Where(x => Available(x) > 0).OrderBy(x => left[x]).ThenByDescending(x => worth[x]).ThenBy(x => x.Row).FirstOrDefault() is { } crop)
         {
-            var plots = Math.Min(empty, c.Snapshot.Stock.GetValueOrDefault(crop.SeedId) - result.Where(r => r.Crop == crop).Sum(r => r.Plots));
-            if (plots <= 0)
-                continue;
-            result.Add(new(crop, plots, false));
+            var plots = Math.Min(Math.Min(2, empty), Available(crop));
+            toBuy -= Math.Max(0, plots - Math.Max(0, seeds[crop]));
+            seeds[crop] -= plots;
+            left[crop] += plots * WorkshopSolver.PlotYield;
+            result[crop] = result.GetValueOrDefault(crop) + plots;
             empty -= plots;
         }
 
-        return result;
+        return [.. result.Select(r => new PlantChoice(r.Key, r.Value, false))];
+
+        int Available(CropInfo crop) => Math.Max(0, seeds[crop]) + (crop.Bought && crop.Rank <= s.Rank ? toBuy : 0);
     }
 
     private sealed record Context(IslandSnapshot Snapshot, WorkshopWeek Week, int Season, int Today, int Hour, int[] Levels, Dictionary<string, int> Reserved)

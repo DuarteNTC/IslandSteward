@@ -40,7 +40,7 @@ It plans this week and the next, hour by hour, for all your workshops. The plan 
 
 ### Know what to get, and where
 
-The shopping list follows every material of the planned crafts to where it comes from: what to plant and by when, which animals drop it and where they live, what to gather, and where to send the granaries. It also says whether it comes in time. If a scheduled craft would lack a crop, **Fix crops** digs up plants that nothing needs and sows the right ones. It asks you first.
+The shopping list follows every material of the planned crafts to where it comes from: what to plant and by when, which animals drop it and where they live, what to gather, and where to send the granaries. It also says whether it comes in time. If a scheduled craft would lack a crop, **Fix crops** digs up plants that nothing needs and sows the right ones. It asks you first. Plots that no craft of either week needs get a mix of the crops you will have least of.
 
 <img src="docs/images/shopping.png" alt="The Shopping list page with each missing item, its source and the day it is needed" width="820">
 
@@ -108,7 +108,7 @@ It does not ask about materials: upgrades use them, and feed uses up apples. Hov
 
 ## What works today
 
-Version 0.13.4.0, tested on one island at ranks 13 to 15.
+Version 0.13.5.0, tested on one island at ranks 13 to 16.
 
 | Part | In the game |
 |---|---|
@@ -124,13 +124,14 @@ Version 0.13.4.0, tested on one island at ranks 13 to 15.
 | Upgrading buildings | ✅ Works |
 | Gathering what the workshops need | ✅ Works |
 | Replacing plants the crafts do not need | 🧪 Not tried yet |
-| Harvesting | 🧪 Not tried yet |
-| Finishing buildings and landmarks | ✅ Works for workshops, landmarks not tried yet |
+| Harvesting | ✅ Works |
+| Finishing buildings and landmarks | ✅ Works |
 | Skipping the scene when a building is finished | 🧪 Not tried yet |
 | Farming EXP | ✅ The flying route works, also with selling in between. The other routes are not tried yet for EXP |
 | Farming items | 🟡 Works under water on the Jellyfish and Coral route. It got stuck once in ten minutes and started again from the base. The routes on the ground and in the caves are not tried yet |
 | Logging out after farming | ✅ Works |
-| Closing the game or shutting down the PC after farming | 🧪 Not tried yet |
+| Closing the game after farming | ✅ Works |
+| Shutting down the PC after farming | 🧪 Not tried yet |
 | Selling | ✅ Works |
 | Doing island quests | 🧪 Not tried yet |
 | Flying | ✅ Works |

@@ -48,7 +48,7 @@ public sealed partial class Jobs
                     await this.GoAround(route, false, () => !Left().Keys.Any(gives.Contains),
                         () => "Still to gather: " + string.Join(", ", Left().Select(l => $"{l.Value} {Planner.Short(l.Key)}")), () => { }, token);
                 }
-                catch (Exception ex) when (ex is JobException or TimeoutException)
+                catch (Exception ex) when (ex is (JobException or TimeoutException) and not LeftIslandException)
                 {
                     closed.Add(route.Name);
                     runner.Say($"{ex.Message} Looking for another way to get the rest.");
@@ -84,6 +84,7 @@ public sealed partial class Jobs
         var startExp = Farming.TotalExp(first, tracker.Data);
         var start = Environment.TickCount64;
         var gathered = 0;
+        var exp = 0;
         try
         {
             await this.GoAround(route, true, IsOver, Progress, () => gathered++, token);
@@ -108,7 +109,9 @@ public sealed partial class Jobs
 
         string Progress()
         {
-            var exp = Farming.TotalExp(tracker.Snapshot!, tracker.Data) - startExp;
+            // Nothing is known any more once the character has logged out. Then what was seen last is told.
+            if (tracker.Snapshot is { } now)
+                exp = Farming.TotalExp(now, tracker.Data) - startExp;
             var hours = Passed().TotalHours;
             var text = $"{gathered} spots, {exp:N0} EXP in {hours * 60:0} min";
             if (hours > 0.03)
@@ -170,7 +173,7 @@ public sealed partial class Jobs
                     {
                         await this.Sell(goods, FarmRoute.ShopWay, token);
                     }
-                    catch (Exception ex) when (ex is JobException or TimeoutException)
+                    catch (Exception ex) when (ex is (JobException or TimeoutException) and not LeftIslandException)
                     {
                         await this.Setback(++setbacks, $"Could not sell. {ex.Message.TrimEnd('.')}", token);
                     }

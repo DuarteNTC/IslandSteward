@@ -15,7 +15,7 @@ public sealed record Chore(ChoreKind Kind, int Tasks, string Headline, string De
 /// <summary>Turns the island's state into the few things worth doing today. Uses the same rules as the jobs, so the cards never promise something a job skips.</summary>
 public static class Chores
 {
-    public const int StackSize = 999, FullWater = 3, CowriesPerDay = 50;
+    public const int StackSize = 999, FullWater = 3, CowriesPerDay = 50, SeedPrice = 2;
 
     /// <summary>Button text of the crops card when plants should be replaced, which is a job of its own.</summary>
     public const string FixCrops = "Fix crops";

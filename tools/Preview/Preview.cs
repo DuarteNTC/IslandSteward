@@ -171,6 +171,8 @@ internal static unsafe class Preview
         Shot("Farm-time", Dashboard.Page.Farm);
         question = new(SpendKind.Plants, "Replace plants?", [("1 plot of Wheat: Popoto instead, for the craft of Wed 30 Dec, 13:00", 0), ("2 plots of Parsnip: Onion instead, for the craft of Thu 31 Dec, 09:00", 0)], 0);
         Shot("Question-plants", Dashboard.Page.Shopping);
+        question = new(SpendKind.Seeds, "Buy seeds?", [("1 Paprika Seeds", 2), .. new[] { "Tomato Seeds", "Leek Set", "Eggplant Seeds", "Corn Seeds", "Radish Seeds", "Runner Bean Seeds", "Beet Seeds" }.Select(x => ($"2 {x}, for your stock", 4))], 24806);
+        Shot("Question-seeds", Dashboard.Page.Today);
         question = null;
         var real = host.Snapshot!;
         host.Snapshot = real with { Rank = 15, VisionRow = 37 };
