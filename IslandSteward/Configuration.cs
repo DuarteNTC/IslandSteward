@@ -52,9 +52,6 @@ public class Configuration : IPluginConfiguration
 
     public FarmSettings Farm { get; set; } = new();
 
-    /// <summary>State of the island for which vnavmesh's map was made, see WalkMap.KeyOf.</summary>
-    public string MapMadeFor { get; set; } = string.Empty;
-
     // Measured while moving, in yalms per second and seconds. Used to decide when Isle Return is quicker.
     public float MountSpeed { get; set; } = 9;
 

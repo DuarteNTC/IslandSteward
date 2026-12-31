@@ -15,10 +15,16 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
 {
     private const uint Taskmaster = 1043078, Explorer = 1043081;
     private const uint SeafarerCowrie = 37549;
-    private const int CowriesPerDay = Chores.CowriesPerDay, StackSize = Chores.StackSize, NodesBeforeReturn = 10;
+    private const int CowriesPerDay = Chores.CowriesPerDay, StackSize = Chores.StackSize;
 
     /// <summary>The crafts "Do everything" decided on at its start. Every later step works for these, so the plan does not change halfway.</summary>
     private AgendaPlan? chosen;
+
+    /// <summary>Fixed routes into the cave that did not lead to the place either. For one job.</summary>
+    private readonly HashSet<string> uselessWays = [];
+
+    /// <summary>Which spots were used up. Kept from one job to the next, because the game remembers it too.</summary>
+    private readonly SpotMemory spots = new();
 
     /// <summary>Answers for the agenda may still be on their way, so wait for them before showing another day.</summary>
     private bool agendaBusy;
@@ -32,7 +38,28 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
         ? tracker.AgendaPlanner.Update(plan, s, goals, DateTime.UtcNow, mayBuy) : tracker.Agenda;
 
     /// <summary>Gathers until every item has reached the given stock, and tells what came in.</summary>
-    public Task Gather(Dictionary<string, int> targets, CancellationToken token) => this.TellGathered(targets.Keys, () => this.GatherAll(targets, token));
+    public Task Gather(Dictionary<string, int> targets, CancellationToken token) => this.TellGathered(targets.Keys, async () =>
+    {
+        // MappingTheRealm can miss the way into the cave, so these come from the fixed routes, which lead there.
+        var cave = targets.Where(t => tracker.Data.Item(t.Key).Cave).ToDictionary();
+        var outside = targets.Except(cave).ToDictionary();
+        JobException? problem = null;
+        try
+        {
+            if (outside.Count > 0)
+                await this.GatherAll(outside, token);
+        }
+        catch (JobException ex) when (ex is not LeftIslandException && cave.Count > 0)
+        {
+            runner.Say(ex.Message);
+            problem = ex;
+        }
+
+        if (cave.Count > 0)
+            await this.GatherOnRoutes(cave, token);
+        if (problem != null)
+            throw problem;
+    });
 
     /// <summary>Says at the end how many of these items came in, also after a problem or when the player stops it.</summary>
     private async Task TellGathered(IEnumerable<string> items, Func<Task> work)
@@ -54,10 +81,11 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
     {
         var ids = tracker.Data.Items.ToDictionary(i => i.Name, i => i.Id);
         var types = places.NodeTypes.Where(t => !t.Dive && (!t.Fly || this.CanFly)).ToDictionary(t => t.Name);
-        var recent = new Queue<uint>();
         var broken = new HashSet<uint>();
         var failures = 0;
         var empty = 0;
+        var toldWaiting = false;
+        this.uselessWays.Clear();
         await this.SetMode(IslandMode.Gather, token);
 
         while (true)
@@ -67,17 +95,36 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
                 return;
 
             var here = GameActions.Position;
-            var node = places.Nodes
+            var wanted = places.Nodes
                 .Where(n => types.TryGetValue(n.Type, out var type) && type.Items.Any(open.Contains) && !type.Items.Any(i => GameActions.Count(ids[i]) >= StackSize))
-                .Where(n => !recent.Contains(n.Id) && !broken.Contains(n.Id))
-                .MinBy(n => (Vector3.Distance(here, At(n)) + 15) / types[n.Type].Items.Count(open.Contains))
-                ?? throw new JobException("No reachable place left for: " + string.Join(", ", open) + FullNote(open));
+                .Where(n => !broken.Contains(n.Id)).ToList();
+            this.Look();
+            NodeInfo? node = null;
+            if (wanted.Count > 0 && open.All(i => Gathering.OnlyOnLowestFloor(tracker.Data.Item(i))))
+            {
+                tracker.ReadNow();
+                node = Gathering.NextOfLowestRound(places, tracker.Snapshot!, tracker.Data, here, id => broken.Contains(id) ? int.MaxValue : this.Wait(id));
+            }
+
+            node ??= wanted.Where(n => this.Wait(n.Id) == 0).MinBy(n => (Vector3.Distance(here, At(n)) + 15) / types[n.Type].Items.Count(open.Contains));
+            if (node == null && wanted.Count > 0)
+            {
+                // All of them are used up, and each comes back after ten others.
+                tracker.ReadNow();
+                var next = wanted.OrderBy(n => this.Wait(n.Id)).ThenBy(n => Vector3.Distance(here, At(n))).First();
+                node = Gathering.Fillers(places, tracker.Snapshot!, tracker.Data, here, At(next), types[next.Type].Cave, this.CanFly, this.Wait(next.Id), id => broken.Contains(id) ? int.MaxValue : this.Wait(id)).FirstOrDefault();
+                if (node != null && !toldWaiting)
+                    runner.Say($"The spots for {string.Join(", ", open.Select(Planner.Short))} come back after ten others, so it gathers other things in between.{FullStone()}");
+                toldWaiting = true;
+            }
+
+            node = node ?? throw new JobException("No reachable place left for: " + string.Join(", ", open) + FullNote(open));
 
             var left = string.Join(", ", open.Select(i => $"{targets[i] - GameActions.Count(ids[i])} {Planner.Short(i)}"));
             runner.Show($"Going to {node.Type}. Still to gather: {left}");
             var drops = types[node.Type].Items.Select(i => ids[i]).ToArray();
             var result = await this.GatherNode(node, drops, types[node.Type].Cave, token);
-            Remember(recent, node.Id);
+            this.Note(node.Id, result);
             if (result == NodeResult.Gathered)
             {
                 failures = 0;
@@ -98,6 +145,9 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
                 throw new JobException("Four places in a row did not work. Check the last lines of the log.");
         }
     }
+
+    /// <summary>Rocks lie right next to the crystals, but not for someone whose pouch is full of stone.</summary>
+    private string FullStone() => GameActions.Count(tracker.Data.Item("Island Stone").Id) >= StackSize ? " Your pouch is full of Stone. Export some, and it can use the rocks next to them, which is much quicker." : string.Empty;
 
     /// <summary>A spot whose other item is full is left alone, so that item can block the wanted one.</summary>
     private string FullNote(HashSet<string> open)
@@ -336,11 +386,26 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
 
     private static Vector3 At(NodeInfo n) => new(n.X, n.Y, n.Z);
 
-    private static void Remember(Queue<uint> recent, uint id)
+    private int Wait(uint spot) => this.spots.Wait(spot, Environment.TickCount64);
+
+    private void Note(uint spot, NodeResult result)
     {
-        recent.Enqueue(id);
-        while (recent.Count > NodesBeforeReturn)
-            recent.Dequeue();
+        if (result == NodeResult.Gathered)
+            this.spots.Gathered(spot, Environment.TickCount64);
+        else if (result == NodeResult.Empty)
+            this.spots.Empty(spot, Environment.TickCount64);
+    }
+
+    /// <summary>Spots close by can be seen, so nobody has to go there to find out that they are empty.</summary>
+    private void Look()
+    {
+        foreach (var (id, there) in GameActions.SpotsInSight([.. places.Nodes.Select(n => n.Id)]))
+        {
+            if (there)
+                this.spots.Back(id);
+            else
+                this.spots.Empty(id, Environment.TickCount64);
+        }
     }
 
     private bool CanFly => config.Fly && tracker.Snapshot is { CanFly: true };
@@ -399,28 +464,71 @@ public sealed partial class Jobs(Runner runner, Mover mover, IslandTracker track
 
     private async Task<NodeResult> GatherNode(NodeInfo node, uint[] drops, bool cave, CancellationToken token)
     {
-        for (var attempt = 0; attempt < 3; attempt++)
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            if (!await mover.GoTo(At(node), attempt == 0 ? 2.5f : 1f, token, fly: !cave))
+            if (!await this.GoToSpot(At(node), attempt == 0 ? 2.5f : 1f, cave, token))
                 return NodeResult.Failed;
-
-            var target = GameActions.FindNode(node.Id);
-            if (target == null || !target.IsTargetable)
+            if (GameActions.FindNode(node.Id) is not { IsTargetable: true })
                 return NodeResult.Empty;
-            if (attempt > 0 || GameActions.Flying)
-                await this.GetOffMount(token);
 
-            var before = drops.Sum(GameActions.Count);
-            await Runner.Until(() => !GameActions.Busy, 3000, token);
-            GameActions.Interact(target);
-            if (await Runner.Until(() => drops.Sum(GameActions.Count) > before || GameActions.FindNode(node.Id) is not { IsTargetable: true }, 3500, token))
-            {
-                await Runner.Until(() => !GameActions.Busy, 3000, token);
-                return NodeResult.Gathered;
-            }
+            // Nothing can be gathered from a mount. The first click after getting off is often ignored, so it clicks again soon.
+            await this.GetOffMount(token);
+            var result = await this.GatherHere(node.Id, drops, attempt == 0 ? 3 : 6, token);
+            if (result != NodeResult.Failed)
+                return result;
         }
 
         return NodeResult.Failed;
+    }
+
+    /// <summary>
+    /// Goes to a place on the island. The map of MappingTheRealm can miss the way into the cave. Then the fixed route that comes closest leads there.
+    /// </summary>
+    private async Task<bool> GoToSpot(Vector3 place, float range, bool cave, CancellationToken token)
+    {
+        if (cave)
+            await this.ChangeFloor(place, token);
+        if (await mover.GoTo(place, range, token, fly: !cave))
+            return true;
+        tracker.ReadNow();
+        if (!cave || !this.CanFly || tracker.Snapshot is not { } s || Farming.WayIntoCave(place, s, tracker.Data) is not var (route, stop) || this.uselessWays.Contains(route.Name))
+            return false;
+
+        runner.Show("Going into the cave");
+        if (await mover.GoToBase(token) && await mover.FollowWay(route.StartWay, route.Ride, route.Fly, token))
+        {
+            await this.GetOffMount(token);
+            if (await mover.GoTo(place, range, token, fly: false))
+                return true;
+
+            // Not even from inside. The route itself passes close by.
+            var follows = true;
+            for (var i = 0; i <= stop && follows; i++)
+                follows = await mover.FollowWay(route.Stops[i].Way, route.Stops[i].Ride, route.Stops[i].Fly, token);
+            if (follows && await mover.GoTo(place, range, token, fly: false))
+                return true;
+        }
+
+        // The trip is long, so the same one is not tried again for the next place.
+        this.uselessWays.Add(route.Name);
+        return false;
+    }
+
+    /// <summary>Takes the ramp inside the cave when the place is on another floor. Without this it would go out with Isle Return and all the way in again.</summary>
+    private async Task ChangeFloor(Vector3 place, CancellationToken token)
+    {
+        const float inside = 300;
+        var here = GameActions.Position;
+        foreach (var ramp in Farming.Ramps(tracker.Data).Where(r => Vector3.Distance(r.Way[0], here) < inside).OrderBy(r => Vector3.Distance(r.Way[0], here) + Vector3.Distance(r.Way[^1], place)))
+        {
+            if (await mover.CanWalk(here, place, token))
+                return;
+            if (!await mover.CanWalk(here, ramp.Way[0], token) || !await mover.CanWalk(ramp.Way[^1], place, token))
+                continue;
+            if (await mover.GoTo(ramp.Way[0], 1.5f, token, fly: false))
+                await mover.FollowWay(ramp.Way, ramp.Ride, false, token);
+            return;
+        }
     }
 
     private Task GetOffMount(CancellationToken token) => GameActions.Mounted ? mover.GetOff(token) : Task.CompletedTask;

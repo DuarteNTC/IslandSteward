@@ -30,49 +30,69 @@ public sealed partial class Jobs
             throw new JobException("Pick an item to farm first.");
 
         const string Reached = "Every item you picked has reached its goal.";
-        if (Left().Count == 0)
+        if (this.StillLeft(goals).Count == 0)
         {
             runner.Nothing(Reached);
             return;
         }
 
-        await this.TellGathered(goals.Keys, async () =>
-        {
-            var closed = new HashSet<string>();
-            while (true)
-            {
-                tracker.ReadNow();
-                var left = Left();
-                if (left.Count == 0)
-                    return;
-                var route = Farming.Best(left, tracker.Snapshot!, tracker.Data, FarmRoute.All.Where(r => !closed.Contains(r.Name) && (this.CanFly || !r.NeedsFlying)));
-                if (route == null)
-                    break;
-                var gives = Farming.Usable(route, tracker.Snapshot!, tracker.Data).SelectMany(s => Farming.ItemsAt(s, tracker.Data)).Select(i => i.Name).ToHashSet();
-                runner.Say($"Route for {string.Join(", ", left.Keys.Where(gives.Contains).Select(Planner.Short))}: {route.Name}, {Farming.Kind(route, tracker.Data)}.");
-                try
-                {
-                    await this.GoAround(route, false, () => !Left().Keys.Any(gives.Contains),
-                        () => "Still to gather: " + string.Join(", ", Left().Select(l => $"{l.Value} {Planner.Short(l.Key)}")), () => { }, token);
-                }
-                catch (Exception ex) when (ex is (JobException or TimeoutException) and not LeftIslandException)
-                {
-                    closed.Add(route.Name);
-                    runner.Say($"{ex.Message} Looking for another way to get the rest.");
-                }
-            }
-
-            // No route gives the rest, so it searches a way to each spot.
-            var rest = Left();
-            var onLand = goals.Where(g => rest.ContainsKey(g.Key) && !Gathering.OnlyUnderWater(tracker.Data.Item(g.Key))).ToDictionary();
-            if (onLand.Count > 0)
-                await this.GatherAll(onLand, token);
-            if (onLand.Count < rest.Count)
-                throw new JobException("No open route is left for " + string.Join(", ", rest.Keys.Except(onLand.Keys).Select(Planner.Short)) + (config.Fly ? "." : ". Flying is turned off in the settings, and the routes under water need it."));
-        });
+        await this.TellGathered(goals.Keys, () => this.GatherOnRoutes(goals, token));
         runner.Say(Reached);
+    }
 
-        Dictionary<string, int> Left() => goals.Select(g => (g.Key, Count: g.Value - GameActions.Count(tracker.Data.Item(g.Key).Id))).Where(g => g.Count > 0).ToDictionary(g => g.Key, g => g.Count);
+    private Dictionary<string, int> StillLeft(Dictionary<string, int> goals) =>
+        goals.Select(g => (g.Key, Count: g.Value - GameActions.Count(tracker.Data.Item(g.Key).Id))).Where(g => g.Count > 0).ToDictionary(g => g.Key, g => g.Count);
+
+    /// <summary>Gathers along the fixed routes until every item has reached the given stock. What no route gives is gathered spot by spot.</summary>
+    private async Task GatherOnRoutes(Dictionary<string, int> goals, CancellationToken token)
+    {
+        var closed = new HashSet<string>();
+        var lowest = goals.Where(g => this.CanFly && Gathering.OnlyOnLowestFloor(tracker.Data.Item(g.Key))).ToDictionary();
+        if (this.StillLeft(lowest).Count > 0)
+        {
+            try
+            {
+                runner.Say($"Short round in the cave for {string.Join(", ", this.StillLeft(lowest).Keys.Select(Planner.Short))}.");
+                await this.GatherAll(lowest, token);
+            }
+            catch (Exception ex) when (ex is (JobException or TimeoutException) and not LeftIslandException)
+            {
+                runner.Say($"{ex.Message} Looking for another way to get the rest.");
+            }
+        }
+
+        while (true)
+        {
+            tracker.ReadNow();
+            var left = Left();
+            if (left.Count == 0)
+                return;
+            var route = Farming.Best(left, tracker.Snapshot!, tracker.Data, FarmRoute.All.Where(r => !closed.Contains(r.Name) && (this.CanFly || !r.NeedsFlying)));
+            if (route == null)
+                break;
+            var gives = Farming.Usable(route, tracker.Snapshot!, tracker.Data).SelectMany(s => Farming.ItemsAt(s, tracker.Data)).Select(i => i.Name).ToHashSet();
+            runner.Say($"Route for {string.Join(", ", left.Keys.Where(gives.Contains).Select(Planner.Short))}: {route.Name}, {Farming.Kind(route, tracker.Data)}.");
+            try
+            {
+                await this.GoAround(route, false, () => !Left().Keys.Any(gives.Contains),
+                    () => "Still to gather: " + string.Join(", ", Left().Select(l => $"{l.Value} {Planner.Short(l.Key)}")), () => { }, token);
+            }
+            catch (Exception ex) when (ex is (JobException or TimeoutException) and not LeftIslandException)
+            {
+                closed.Add(route.Name);
+                runner.Say($"{ex.Message} Looking for another way to get the rest.");
+            }
+        }
+
+        // No route gives the rest, so it searches a way to each spot.
+        var rest = Left();
+        var onLand = goals.Where(g => rest.ContainsKey(g.Key) && !Gathering.OnlyUnderWater(tracker.Data.Item(g.Key))).ToDictionary();
+        if (onLand.Count > 0)
+            await this.GatherAll(onLand, token);
+        if (onLand.Count < rest.Count)
+            throw new JobException("No open route is left for " + string.Join(", ", rest.Keys.Except(onLand.Keys).Select(Planner.Short)) + (config.Fly ? "." : ". Flying is turned off in the settings, and the routes under water need it."));
+
+        Dictionary<string, int> Left() => this.StillLeft(goals);
     }
 
     /// <summary>Goes around the chosen route. Only ends without an exception when the goal the player set is reached.</summary>
@@ -208,7 +228,8 @@ public sealed partial class Jobs
             if (items.Count == 0)
                 continue;
 
-            var result = await this.GatherHere(stop.Node, [.. items.Select(i => i.Id)], token);
+            var result = await this.GatherHere(stop.Node, [.. items.Select(i => i.Id)], 6, token);
+            this.Note(stop.Node, result);
             if (result == NodeResult.Gathered)
             {
                 gathered();
@@ -243,11 +264,11 @@ public sealed partial class Jobs
     }
 
     /// <summary>Gathers from exactly where the character stands.</summary>
-    private async Task<NodeResult> GatherHere(uint node, uint[] drops, CancellationToken token)
+    private async Task<NodeResult> GatherHere(uint node, uint[] drops, int clicks, CancellationToken token)
     {
         // After a flight the place can still be loading.
         await Runner.Until(() => GameActions.FindNode(node) != null, 1000, token);
-        for (var click = 0; click < 6; click++)
+        for (var click = 0; click < clicks; click++)
         {
             await Runner.Until(() => !GameActions.Busy, 5000, token);
             if (GameActions.FindNode(node) is not { IsTargetable: true } target)

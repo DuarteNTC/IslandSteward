@@ -138,19 +138,6 @@ public sealed class ConfigWindow : Window
 
         Ui.Tooltip("After 5 failures. It always catches, but costs 25 each of five materials, some of them rare.\nOne you already have is used either way.");
 
-        if (ImGui.Button("Make the walk map again"))
-        {
-            this.configuration.MapMadeFor = string.Empty;
-            this.configuration.Save();
-        }
-
-        Ui.Tooltip("Use this if your character runs into something that was built. The next job then has vnavmesh make its map of the island again.");
-        if (this.configuration.MapMadeFor.Length == 0)
-        {
-            ImGui.SameLine();
-            ImGui.Text("The next job does it.");
-        }
-
         ImGui.Separator();
         this.DrawRecorder();
         ImGui.Separator();

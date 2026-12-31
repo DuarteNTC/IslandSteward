@@ -121,7 +121,7 @@ public sealed class MainWindow : Window, IDashboardHost, IDisposable
             // The plugin list is long, so look only every two seconds.
             if (Environment.TickCount64 >= this.canWalkUntil)
             {
-                this.canWalk = Navmesh.Installed;
+                this.canWalk = Navigator.Installed;
                 this.canWalkUntil = Environment.TickCount64 + 2000;
             }
 

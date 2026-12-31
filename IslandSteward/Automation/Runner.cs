@@ -26,13 +26,13 @@ public sealed class Runner : IDisposable
     private static long nextTalk;
     private static string lastTalk = string.Empty;
     private bool? answer;
-    private readonly Navmesh navmesh;
+    private readonly Navigator navigator;
     private CancellationTokenSource? cancel;
 
     /// <param name="measure">The player's cowries and total EXP now. Only called on the island.</param>
-    public Runner(Navmesh navmesh, Func<(int Cowries, int Exp)> measure)
+    public Runner(Navigator navigator, Func<(int Cowries, int Exp)> measure)
     {
-        this.navmesh = navmesh;
+        this.navigator = navigator;
         this.measure = measure;
         this.reportFile = Path.Combine(Plugin.PluginInterface.ConfigDirectory.FullName, "runs.json");
         this.LoadReports();
@@ -93,7 +93,8 @@ public sealed class Runner : IDisposable
             {
                 if (!IslandReader.IsOnOwnIsland())
                     throw new JobException("Go to your own island first.");
-                if (this.navmesh.Running)
+                // The last job may just have ended, and the character stops a few frames after that.
+                if (!await Until(() => !this.navigator.Busy, 2000, token))
                     throw new JobException("Another plugin is already moving your character. Stop it first.");
                 before = this.measure();
                 await job(token);
@@ -122,7 +123,7 @@ public sealed class Runner : IDisposable
             }
             finally
             {
-                this.navmesh.Stop();
+                this.navigator.Stop();
                 this.Question = null;
                 this.Finish(report, before);
                 this.Current = null;
@@ -305,6 +306,7 @@ public sealed class Runner : IDisposable
     public void Dispose()
     {
         this.Stop();
-        this.navmesh.Stop();
+        this.navigator.Stop();
+        this.navigator.Dispose();
     }
 }

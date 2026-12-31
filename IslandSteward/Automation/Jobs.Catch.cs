@@ -66,6 +66,7 @@ public sealed partial class Jobs
 
         var (caught, problems) = (0, new List<string>());
         var skipped = new HashSet<AnimalChoice>();
+        this.uselessWays.Clear();
         try
         {
             while (Room() > 0)
@@ -151,7 +152,7 @@ public sealed partial class Jobs
 
             var id = wild.EntityId;
             runner.Show($"Catching {animal.Name}{(tries > 0 ? $", try {tries + 1}" : string.Empty)}");
-            if (!await mover.GoTo(wild.Position, 2.5f + wild.HitboxRadius, token, fly: !animal.Cave))
+            if (!await this.GoToSpot(wild.Position, 2.5f + wild.HitboxRadius, animal.Cave, token))
             {
                 ignored.Add(id);
                 continue;
@@ -238,7 +239,7 @@ public sealed partial class Jobs
             foreach (var stop in stops)
             {
                 runner.Show($"Looking for {animal.Name}");
-                if (!await mover.GoTo(stop, 6, token, fly: !animal.Cave))
+                if (!await this.GoToSpot(stop, 6, animal.Cave, token))
                     continue;
                 await Runner.Until(() => Wild(animal, ignored).Count > 0, round == 0 ? 2000 : 8000, token);
                 if (Wild(animal, ignored).FirstOrDefault() is { } found)

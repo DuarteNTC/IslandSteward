@@ -65,9 +65,9 @@ public sealed class Plugin : IDalamudPlugin
 
         AddonLifecycle.RegisterListener(AddonEvent.PostRefresh, WorkshopReader.Window, WorkshopReader.OnDrawn);
         this.Tracker = new IslandTracker();
-        var navmesh = new Navmesh();
-        this.Runner = new Runner(navmesh, this.Tracker.Measure);
-        this.Jobs = new Jobs(this.Runner, new Mover(navmesh, this.Runner, this.Configuration, () => this.Tracker.WalkMapKey, () => this.Tracker.Snapshot is { CanFly: true }), this.Tracker, PlaceData.Load(), this.Configuration);
+        var navigator = new Navigator();
+        this.Runner = new Runner(navigator, this.Tracker.Measure);
+        this.Jobs = new Jobs(this.Runner, new Mover(navigator, this.Runner, this.Configuration, () => this.Tracker.Snapshot is { CanFly: true }), this.Tracker, PlaceData.Load(), this.Configuration);
         this.Afterwards = new Afterwards(this.Runner.Say);
         this.Recorder = new Recorder();
         this.Tracker.Arrived += this.OnArrived;

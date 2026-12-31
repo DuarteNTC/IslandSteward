@@ -760,9 +760,9 @@ public sealed partial class Jobs
         GameActions.Callback("MJIBuilding", true, 3, null);
         var started = await Runner.Until(Started, 10000, token);
 
-        // Someone may still be talking, and the game only shows the new level after that.
-        if (!started && GameActions.Busy)
-            started = await Runner.Until(() => Started() || !GameActions.Busy, 30000, token) && await Runner.Until(Started, 3000, token);
+        // Someone may still be talking, or a scene plays, and the game only shows the new level after that. The scene of the last cabin takes over 40 seconds.
+        if (!started && (GameActions.Busy || GameActions.InScene))
+            started = await Runner.Until(() => Started() || !(GameActions.Busy || GameActions.InScene), 180000, token) && await Runner.Until(Started, 5000, token);
         if (!started)
             throw new JobException("The game did not start the upgrade.");
         runner.Say($"Started: {goal.Name}.");

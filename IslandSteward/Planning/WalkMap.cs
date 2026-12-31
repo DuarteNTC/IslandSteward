@@ -2,45 +2,32 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using IslandSteward.Game;
 
 namespace IslandSteward.Planning;
 
-/// <summary>Rules about vnavmesh's saved map of the island. vnavmesh keeps one map per zone and does not notice new buildings, gates and fences.</summary>
+/// <summary>Rules about ways over the island.</summary>
 public static class WalkMap
 {
     /// <summary>
-    /// Changes whenever something was finished that can open or block a way. The game already gives the new level while
-    /// a building is still under construction, so until then the level before counts.
+    /// Whether a way that was found leads to its goal. MappingTheRealm gives no points at all if there is no way,
+    /// but it can move a goal by some yalms to the nearest place that is free.
     /// </summary>
-    public static string KeyOf(IslandSnapshot s, ulong character) => string.Join('|', character.ToString("X"), s.VillageLevel, s.Cabin, Finished(s.Cropland), Finished(s.Pasture),
-        string.Join(',', s.Workshops.Select(Finished)), string.Join(',', s.Granaries.Select(Finished)), string.Join(',', s.Landmarks.Select(l => l.Constructing ? 0 : l.Id)));
-
-    /// <summary>
-    /// Whether the map must be made again before the first step: there is none for this character's island yet, or the player asked for a new one.
-    /// </summary>
-    public static bool IsMissing(string madeFor, string now) => now.Length > 0 && madeFor.Split('|')[0] != now.Split('|')[0];
-
-    /// <summary>
-    /// Something was finished since the map was made. Most ways stay the same then, and making the map takes 15 seconds in which the game stutters,
-    /// so it is only made again once a way turns out to be closed or the character gets stuck.
-    /// </summary>
-    public static bool IsOld(string madeFor, string now) => now.Length > 0 && madeFor != now;
-
-    private static int Finished(BuildingState building) => building.Constructing ? building.Level - 1 : building.Level;
-
-    /// <summary>
-    /// When there is no way to the goal, vnavmesh returns the way to the nearest place it can reach, with the goal itself added at the end.
-    /// Following that leads into fences or down a mountain. A whole path has its last two points in the same place.
-    /// </summary>
-    /// <param name="reach">How far from the goal is close enough, for someone behind a counter for example.</param>
-    public static bool IsWhole(IReadOnlyList<Vector3> path, float reach = 1)
+    public static bool Reaches(IReadOnlyList<Vector3> path, Vector3 goal)
     {
-        if (path.Count < 2)
+        if (path.Count == 0)
             return false;
-        var step = path[^1] - path[^2];
-        return new Vector2(step.X, step.Z).Length() < reach && Math.Abs(step.Y) < 3;
+        var off = goal - path[^1];
+        return new Vector2(off.X, off.Z).Length() < 1 && Math.Abs(off.Y) < 3;
     }
+
+    /// <summary>
+    /// Places around someone who cannot be reached, behind a counter for example. The nearest to the character comes first.
+    /// </summary>
+    public static IEnumerable<Vector3> Around(Vector3 center, float distance, Vector3 from) =>
+        Enumerable.Range(0, 8)
+            .Select(i => i * MathF.PI / 4)
+            .Select(angle => center + new Vector3(MathF.Cos(angle) * distance, 0, MathF.Sin(angle) * distance))
+            .OrderBy(p => Vector3.DistanceSquared(p, from));
 
     /// <summary>What is left of a fixed way for someone who stands somewhere along it.</summary>
     public static List<Vector3> Rest(IReadOnlyList<Vector3> way, Vector3 here)
@@ -65,4 +52,66 @@ public static class WalkMap
     /// <summary>A flight was searched from the ground. Without its first few yalms the character does not go back down after taking off.</summary>
     public static List<Vector3> AfterTakeOff(IReadOnlyList<Vector3> path, Vector3 start) =>
         [.. path.Take(path.Count - 1).SkipWhile(p => Vector3.Distance(p, start) < 5), path[^1]];
+
+    /// <summary>
+    /// The same flight, but up and over whatever stands in its way. MappingTheRealm leaves the buildings of the player out of its map
+    /// for flying, so its flights can lead right through them. Null if there is no way over them either.
+    /// </summary>
+    /// <param name="isFree">Whether nothing is between two points.</param>
+    public static List<Vector3>? OverBuildings(Vector3 start, IReadOnlyList<Vector3> path, Func<Vector3, Vector3, bool> isFree)
+    {
+        var goal = path[^1];
+        start += new Vector3(0, 2, 0); // the character has just taken off
+        var way = new List<Vector3>();
+        var from = start;
+        foreach (var to in path)
+        {
+            if (IsFree(from, to))
+                way.Add(to);
+            else if (Over(from, to) is { } over)
+                way.AddRange(over);
+            else
+                return Over(start, goal);
+            from = to;
+        }
+
+        return way;
+
+        // The ground around the goal is no obstacle, so the last yalms before it do not count.
+        bool IsFree(Vector3 a, Vector3 b)
+        {
+            const float landing = 3;
+            var length = Vector3.Distance(a, b);
+            if (b == goal)
+                return length <= landing || isFree(a, Vector3.Lerp(a, b, 1 - (landing / length)));
+            return length < 0.1f || isFree(a, b);
+        }
+
+        List<Vector3>? Over(Vector3 a, Vector3 b)
+        {
+            foreach (var height in (float[])[4, 8, 12, 18, 25, 35, 50])
+            {
+                var top = Math.Max(a.Y, b.Y) + height;
+                var up = a with { Y = top };
+                if (!IsFree(a, up))
+                    return null;
+
+                var above = b with { Y = top };
+                if (IsFree(up, above) && IsFree(above, b))
+                    return [up, above, b];
+                if (b != goal)
+                    continue;
+
+                // Under a roof the goal can only be reached from the side: down next to it, then in below the roof.
+                foreach (var beside in Around(b + new Vector3(0, 2, 0), 8, a))
+                {
+                    above = beside with { Y = top };
+                    if (IsFree(up, above) && IsFree(above, beside) && IsFree(beside, b))
+                        return [up, above, beside, b];
+                }
+            }
+
+            return null;
+        }
+    }
 }

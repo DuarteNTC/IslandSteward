@@ -105,6 +105,18 @@ public static class Farming
         return "Needs " + (needs.StartsWith("The ") ? "the " + needs[4..] : needs.Replace("Sanctuary rank", "rank"));
     }
 
+    /// <summary>
+    /// Fixed ways between the floors of the cave, one up and one down. The map of MappingTheRealm has a gap at that ramp.
+    /// </summary>
+    public static IEnumerable<RouteStop> Ramps(IslandData data) =>
+        FarmRoute.All.Where(r => Kind(r, data) == "in the cave").SelectMany(r => r.Stops).Where(s => !s.Fly && s.Way.Max(p => p.Y) - s.Way.Min(p => p.Y) > 10);
+
+    /// <summary>The open route that comes closest to a place in the cave, and the number of its stop there. Null if none is open.</summary>
+    public static (FarmRoute Route, int Stop)? WayIntoCave(Vector3 place, IslandSnapshot s, IslandData data) =>
+        FarmRoute.All.Where(r => Kind(r, data) == "in the cave" && Lacks(r, s, data) == null)
+            .SelectMany(r => r.Stops.Select((stop, i) => (Route: r, Stop: i, Distance: Vector3.Distance(stop.Way[^1], place))))
+            .OrderBy(w => w.Distance).Select(w => ((FarmRoute, int)?)(w.Route, w.Stop)).FirstOrDefault();
+
     /// <summary>Where a route leads, for the player.</summary>
     public static string Kind(FarmRoute route, IslandData data)
     {

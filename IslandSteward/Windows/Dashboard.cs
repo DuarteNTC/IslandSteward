@@ -301,7 +301,7 @@ public sealed partial class Dashboard(IDashboardHost host)
             Banner("walk", FontAwesomeIcon.ShoePrints, Ui.Orange, NoWayTitle, NoWay, null, false, null);
     }
 
-    private const string AwayTitle = "You are away from your island", NoWayTitle = "The plugin cannot walk yet", NoWay = "Install and turn on the plugin vnavmesh. It finds the way.";
+    private const string AwayTitle = "You are away from your island", NoWayTitle = "The plugin cannot walk yet", NoWay = "Install and turn on the plugin MappingTheRealm. It finds the way, now that vnavmesh is no longer kept up.";
 
     private string Away => $"This is how it looked on {this.Snapshot.TakenAt.ToString("d MMM, HH:mm", English)}. The buttons work once you are there.";
 

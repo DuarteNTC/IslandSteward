@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.MJI;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
@@ -44,6 +45,9 @@ public static unsafe class GameActions
 
     public static bool Flying => Plugin.Condition[ConditionFlag.InFlight];
 
+    /// <summary>In the air without flying. Nobody can mount then.</summary>
+    public static bool Jumping => !Flying && Plugin.Condition.Any(ConditionFlag.Jumping, ConditionFlag.Jumping61);
+
     /// <summary>Under water, on a mount or not.</summary>
     public static bool Diving => Plugin.Condition[ConditionFlag.Diving];
 
@@ -57,6 +61,26 @@ public static unsafe class GameActions
     public static string FlightStatus => Control.GetFlightAllowedStatus().ToString();
 
     public static Vector3 Position => Plugin.ObjectTable.LocalPlayer?.Position ?? throw new InvalidOperationException("No character");
+
+    /// <summary>
+    /// Whether a mount fits through between two points, for the game's own collision. That knows the buildings of the player too.
+    /// Looks in both directions, because a surface may only count from its front.
+    /// </summary>
+    public static bool IsFree(Vector3 from, Vector3 to)
+    {
+        ReadOnlySpan<Vector3> body = [new(0, 1, 0), new(0, 2.5f, 0), new(1, 1.5f, 0), new(-1, 1.5f, 0), new(0, 1.5f, 1), new(0, 1.5f, -1)];
+        var length = Vector3.Distance(from, to);
+        if (length < 0.01f)
+            return true;
+        var direction = (to - from) / length;
+        foreach (var part in body)
+        {
+            if (BGCollisionModule.RaycastMaterialFilter(from + part, direction, out _, length) || BGCollisionModule.RaycastMaterialFilter(to + part, -direction, out _, length))
+                return false;
+        }
+
+        return true;
+    }
 
     public static int Count(uint item) => InventoryManager.Instance()->GetInventoryItemCount(item);
 
@@ -280,6 +304,10 @@ public static unsafe class GameActions
             return id == 0 ? string.Empty : Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Weather>(Dalamud.Game.ClientLanguage.English).GetRowOrDefault(id)?.Name.ExtractText() ?? string.Empty;
         }
     }
+
+    /// <summary>The gathering spots that the game has loaded around the character, and whether something is there to gather.</summary>
+    public static List<(uint Id, bool There)> SpotsInSight(HashSet<uint> spots) =>
+        [.. Plugin.ObjectTable.Where(o => o.Address != 0).Select(o => (Id: ((NativeObject*)o.Address)->LayoutId, There: o.IsTargetable)).Where(o => spots.Contains(o.Id))];
 
     public static IGameObject? FindNode(uint layoutId) => Plugin.ObjectTable.FirstOrDefault(o => o.Address != 0 && ((NativeObject*)o.Address)->LayoutId == layoutId);
 

@@ -110,7 +110,7 @@ It does not ask about materials: upgrades use them, and feed uses up apples. Hov
 
 ## What works today
 
-Version 0.14.0.0, tested on one island at ranks 13 to 16.
+Version 0.15.0.0, tested on one island at ranks 13 to 18.
 
 | Part | In the game |
 |---|---|
@@ -147,7 +147,7 @@ Version 0.14.0.0, tested on one island at ranks 13 to 16.
 You need:
 
 - The game started through [XIVLauncher](https://goatcorp.github.io/) with Dalamud turned on
-- The [vnavmesh](https://github.com/awgil/ffxiv_navmesh) plugin, which finds the way for your character. Without it you can still see the plans.
+- The [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) plugin, which finds the way for your character. Without it you can still see the plans. It replaces vnavmesh, which is no longer kept up.
 - Your own Island Sanctuary
 
 Then:
@@ -156,15 +156,15 @@ Then:
 2. Under **Custom Plugin Repositories**, add both links, press **+** after each one, and save:
    ```
    https://raw.githubusercontent.com/DuarteNTC/IslandSteward/main/repo.json
-   https://puni.sh/api/repository/veyn
+   https://love.puni.sh/ment.json
    ```
-   The second one is the repository of vnavmesh. Skip it if you already have that plugin.
-3. Open `/xlplugins`, search for **Island Steward** and **vnavmesh**, and install both.
+   The second one is the repository of MappingTheRealm. Skip it if you already have that plugin.
+3. Open `/xlplugins`, search for **Island Steward** and **MappingTheRealm**, and install both. If you still have vnavmesh, turn it off.
 4. Travel to your island. The window opens by itself.
 
 If Island Steward is not in the list, look at the [releases](https://github.com/DuarteNTC/IslandSteward/releases). If there is none yet, you can build it yourself, see [For developers](#for-developers).
 
-The first job that needs to walk may wait a few minutes while vnavmesh makes a map of your island. After that, the map is only made again when something new on your island blocks a way.
+The first job that needs to walk may wait a few minutes while MappingTheRealm makes a map of your island. After that, it notices new buildings and open gates by itself.
 
 ## Commands and settings
 
@@ -268,7 +268,7 @@ If you made one of these and want something changed or removed, please [open an 
 
 ### Needed to run
 
-- [vnavmesh](https://github.com/awgil/ffxiv_navmesh) by veyn: finds the paths and moves the character
+- [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) by Knightmore and Puni.sh: finds the paths and moves the character. It began as a fork of [vnavmesh](https://github.com/awgil/ffxiv_navmesh) by veyn, which did this until version 0.14
 - [Dalamud](https://github.com/goatcorp/Dalamud) and [XIVLauncher](https://github.com/goatcorp/FFXIVQuickLauncher) by goatcorp: make plugins possible
 - [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs) and [Lumina](https://github.com/NotAdam/Lumina): read the game's memory and files
 - [SamplePlugin](https://github.com/goatcorp/SamplePlugin), [DalamudPackager](https://github.com/goatcorp/DalamudPackager) and [build-dalamud-plugin](https://github.com/redstrate/build-dalamud-plugin): showed how to set up, build and release a plugin

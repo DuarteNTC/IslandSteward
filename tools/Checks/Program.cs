@@ -494,39 +494,43 @@ Check("not in paid care", FeedingRules.ShouldFeed(0, 0, true), false);
 
 // The walk map.
 System.Numerics.Vector3 At(float x, float y, float z) => new(x, y, z);
-Check("a path that ends at the goal is whole", WalkMap.IsWhole([At(0, 0, 0), At(9, 1, 9), At(9, 1.2f, 9)]), true);
-Check("the way to the nearest reachable place is not", WalkMap.IsWhole([At(-268, 55, 136), At(-393, 7, 191), At(-361, 48, 152)]), false);
+// Measured on the real island with MappingTheRealm 2.0.0.7: a whole way ends exactly at its goal, and its last leg is as long as the ground allows.
+Check("a way that ends at the goal reaches it, however long its last leg is", WalkMap.Reaches([At(-268, 40, 226), At(-272, 55, 160), At(-271.8f, 55.2f, 129.2f)], At(-271.8f, 55.2f, 129.2f)), true);
+Check("a way that ends some yalms away does not", WalkMap.Reaches([At(-268, 55, 136), At(-393, 7, 191)], At(-361, 48, 152)), false);
+Check("a way that ends far below does not", WalkMap.Reaches([At(0, 0, 0), At(9, 1, 9)], At(9, 20, 9)), false);
+Check("no way at all does not", WalkMap.Reaches([], At(0, 0, 0)), false);
 Check("a flight starts above the ground", string.Join('|', WalkMap.AfterTakeOff([At(0, 0, 0), At(1, 3, 0), At(50, 20, 0), At(90, 0, 0), At(90, 0, 0)], At(0, 0, 0)).Select(p => p.X)), "50|90|90");
 Check("a very short flight keeps its goal", WalkMap.AfterTakeOff([At(0, 0, 0), At(3, 0, 0), At(3, 0, 0)], At(0, 0, 0)).Count, 1);
+{
+    // A house of 10 by 10 yalms with its roof at 15, seen in small steps.
+    bool Free(System.Numerics.Vector3 a, System.Numerics.Vector3 b) => Enumerable.Range(0, 201).Select(i => System.Numerics.Vector3.Lerp(a, b, i / 200f))
+        .All(p => Math.Abs(p.X - 50) > 5 || Math.Abs(p.Z) > 5 || p.Y > 15);
+    bool Whole(System.Numerics.Vector3 start, List<System.Numerics.Vector3> way) => way.Prepend(start + At(0, 2, 0)).Zip(way, Free).All(f => f);
+    var through = WalkMap.OverBuildings(At(0, 0, 0), [At(90, 0, 0)], Free)!;
+    Check("a flight through a house goes over it", (Whole(At(0, 0, 0), through), through[^1], through.Max(p => p.Y) is > 15 and < 25), (true, At(90, 0, 0), true));
+    Check("a flight past a house stays as it is", string.Join('|', WalkMap.OverBuildings(At(0, 0, 0), [At(40, 9, 30), At(90, 0, 30)], Free)!), string.Join('|', new[] { At(40, 9, 30), At(90, 0, 30) }));
+    var inside = WalkMap.OverBuildings(At(0, 0, 0), [At(50, 9, 0), At(90, 0, 0)], Free)!;
+    Check("a point inside a house is left out", (Whole(At(0, 0, 0), inside), inside[^1]), (true, At(90, 0, 0)));
+    Check("only the blocked part changes", WalkMap.OverBuildings(At(0, 0, 0), [At(10, 9, 0), At(90, 9, 0), At(90, 9, 60)], Free)![^1], At(90, 9, 60));
+    // A roof right above the goal, open at the sides.
+    bool Roof(System.Numerics.Vector3 a, System.Numerics.Vector3 b) => Enumerable.Range(0, 201).Select(i => System.Numerics.Vector3.Lerp(a, b, i / 200f))
+        .All(p => Math.Abs(p.X - 50) > 4 || Math.Abs(p.Z) > 4 || p.Y < 9 || p.Y > 10);
+    var under = WalkMap.OverBuildings(At(50, 30, 0), [At(50, 0, 0)], Roof)!;
+    Check("a goal under a roof is reached from the side", (under.Count, under[^1]), (4, At(50, 0, 0)));
+    Check("no way over a wall without end", WalkMap.OverBuildings(At(0, 0, 0), [At(90, 0, 0)], (a, b) => (a.X < 50) == (b.X < 50)) == null, true);
+}
+
 Check("the rest of a way from its middle", string.Join('|', WalkMap.Rest([At(0, 0, 0), At(10, 0, 0), At(10, 0, 10), At(0, 0, 10)], At(9, 0, 5)).Select(p => $"{p.X},{p.Z}")), "10,10|0,10");
 Check("the rest of a way from before its start", WalkMap.Rest([At(0, 0, 0), At(10, 0, 0)], At(-3, 0, 0)).Count, 2);
 Check("the rest of a way with one point", WalkMap.Rest([At(4, 0, 0)], At(9, 0, 0)).Count, 1);
-Check("no path is not whole", WalkMap.IsWhole([]), false);
-Check("a new pasture level needs a new walk map", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level - 1, 0, false) }, 1), false);
-// The game raises the level as soon as an upgrade starts.
-Check("a started upgrade does not", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level + 1, 4, true) }, 1), true);
-Check("a finished upgrade does", WalkMap.KeyOf(rank13, 1) == WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level + 1, 0, false) }, 1), false);
 {
-    IslandSnapshot With(BuildingState workshop, LandmarkState landmark) => rank13 with { Workshops = [workshop], Landmarks = [landmark] };
-    var before = WalkMap.KeyOf(With(new(2, 0, false), new(0, 0, false)), 1);
-    Check("starting a workshop and a landmark keeps the walk map", WalkMap.KeyOf(With(new(3, 12, true), new(4, 12, true)), 1) == before, true);
-    Check("waiting for the sign keeps it too", WalkMap.KeyOf(With(new(3, 0, true), new(4, 0, true)), 1) == before, true);
-    Check("finishing them does not", WalkMap.KeyOf(With(new(3, 0, false), new(4, 0, false)), 1) == before, false);
+    // The exporter stands behind a counter, so the places around her are tried too.
+    var (exporter, here) = (At(-266.3f, 41.3f, 207.9f), At(-268, 40, 226));
+    var around = WalkMap.Around(exporter, 3, here).ToList();
+    Check("eight places around someone behind a counter", around.Count, 8);
+    Check("all of them at the same distance", around.All(p => Math.Abs(System.Numerics.Vector3.Distance(p, exporter) - 3) < 0.01f && p.Y == exporter.Y), true);
+    Check("the side of the character comes first", around[0].Z > exporter.Z + 2.9f && around[^1].Z < exporter.Z - 2.9f, true);
 }
-
-{
-    var made = WalkMap.KeyOf(rank13, 1);
-    var changed = WalkMap.KeyOf(rank13 with { Pasture = new(rank13.Pasture.Level + 1, 0, false) }, 1);
-    Check("the same island keeps its map", (WalkMap.IsMissing(made, made), WalkMap.IsOld(made, made)), (false, false));
-    Check("a finished building only makes the map old", (WalkMap.IsMissing(made, changed), WalkMap.IsOld(made, changed)), (false, true));
-    Check("another character needs a map first", WalkMap.IsMissing(made, WalkMap.KeyOf(rank13, 2)), true);
-    Check("asking for a new map works", WalkMap.IsMissing(string.Empty, made), true);
-    Check("an island not read yet needs none", (WalkMap.IsMissing(made, string.Empty), WalkMap.IsOld(made, string.Empty)), (false, false));
-}
-
-// The exporter behind the counter, from the real map.
-System.Numerics.Vector3[] counter = [At(-268, 40, 226), At(-266.4f, 41.3f, 209.4f), At(-266.3f, 41.3f, 207.9f)];
-Check("someone behind a counter counts as reached only from within reach", (WalkMap.IsWhole(counter), WalkMap.IsWhole(counter, 3.5f)), (false, true));
 
 // Flying: the game's own flag decides, the quest only explains why not.
 Check("flying needs the quest", Flying.Describe(rank13 with { CanFly = false, QuestsDone = [70179, 70286] }).Contains("The Land, Wind, and Sea"), true);
@@ -562,6 +566,8 @@ foreach (var route in FarmRoute.All)
 }
 
 Check("the routes give all 48 items", Gathering.Items(data).Count(i => FarmRoute.All.Any(r => r.Stops.Any(s => Farming.ItemsAt(s, data).Contains(i)))), 48);
+Check("a route leads to every item from the cave", string.Join(", ", Gathering.Items(data).Where(i => i.Cave && !FarmRoute.All.Any(r => r.Stops.Any(s => Farming.ItemsAt(s, data).Contains(i)))).Select(i => i.Name)), string.Empty);
+Console.WriteLine("Cave items: " + string.Join(", ", Gathering.Items(data).Where(i => i.Cave).Select(i => i.Name)));
 
 var tools13 = Enumerable.Range(1, 12).ToHashSet();
 var (ground, air) = (Farming.Chosen(new()), Farming.Chosen(new() { Air = true }));
@@ -581,6 +587,100 @@ Check("quartz route is open with flying", Farming.Lacks(air, rank13 with { CanFl
     Check("the cave is closed", Farming.Lacks(FarmRoute.All.First(r => r.Name.StartsWith("Coal")), s, data), "Needs the cave Mountain Hollow");
     Check("and open after its vision", Farming.Lacks(FarmRoute.All.First(r => r.Name.StartsWith("Coal")), s with { VisionRow = 35, KeyItems = [.. Enumerable.Range(1, 19)] }, data), null);
     Check("a route with a full item is left out", Best(s with { Stock = new(s.Stock) { [data.Item("Island Jellyfish").Id] = 999 } }, "Coral"), null);
+    var caveOpen = s with { Rank = 15, CanFly = true, VisionRow = 42, KeyItems = [.. Enumerable.Range(1, 19)], LockedItems = [] };
+    string? Way(float x, float y, float z, IslandSnapshot at) => Farming.WayIntoCave(new(x, y, z), at, data)?.Route.Name;
+    Check("the fixed ways into the cave", (Way(244, 53, -131, caveOpen), Way(425, 98, -300, caveOpen), Way(314, 75.5f, -290, caveOpen)), ("Gold Ore, Hawk's Eye Sand, Crystal", "Coal, Shale, Glimshroom", "Effervescent Water"));
+    Check("none while the cave is closed", Way(244, 53, -131, s), null);
+    Check("none without flying", Way(244, 53, -131, caveOpen with { CanFly = false }), null);
+    Check("every spot in the cave has a way in", places.Nodes.Where(n => places.NodeTypes.First(t => t.Name == n.Type).Cave && Way(n.X, n.Y, n.Z, caveOpen) == null).Count(), 0);
+    // Seen on 2026-12-31: stone was full, so none of the rocks in the cave could bring the four crystal clusters back.
+    var fullOfStone = caveOpen with { Rank = 18, Stock = new() { [data.Item("Island Stone").Id] = 999 } };
+    var (memory, crystals) = (new SpotMemory(), places.Nodes.Where(n => n.Type == "Island Crystal Cluster").ToList());
+    System.Numerics.Vector3 Spot(NodeInfo n) => new(n.X, n.Y, n.Z);
+    var (at, visits, length, order) = (Spot(crystals[2]), new List<NodeInfo>(), 0f, new List<string>());
+    crystals.ForEach(c => memory.Empty(c.Id, 0));
+    for (var step = 0; step < 47; step++)
+    {
+        // As the job does it: a crystal if one is back, otherwise the next one of the trip.
+        var next = crystals.OrderBy(c => memory.Wait(c.Id, 0)).ThenBy(c => System.Numerics.Vector3.Distance(at, Spot(c))).First();
+        if (memory.Wait(next.Id, 0) > 0)
+            next = Gathering.Fillers(places, fullOfStone, data, at, Spot(next), true, true, memory.Wait(next.Id, 0), id => memory.Wait(id, 0))[0];
+        if (step >= 14)
+            length += System.Numerics.Vector3.Distance(at, Spot(next));
+        order.Add(next.Type == "Island Crystal Cluster" ? "C" : "f");
+        memory.Gathered(next.Id, 0);
+        visits.Add(next);
+        at = Spot(next);
+    }
+
+    Check("other spots are in the cave and give no stone", visits.All(v => places.NodeTypes.First(t => t.Name == v.Type) is { Cave: true } t && !t.Items.Contains("Island Stone")), true);
+    Check("ten others first, then four crystals and seven others each round", string.Concat(order), "ffffffffffCCCC" + string.Concat(Enumerable.Repeat("fffffffCCCC", 3)));
+    Console.WriteLine($"A round for crystals is about {length / 3:0} yalms in straight lines: {string.Join(", ", visits.Skip(14).Take(11).Select(v => $"{v.X:0}/{v.Y:0}/{v.Z:0}"))}");
+    Check("every round takes the short way past the fungus", string.Join(", ", visits.Skip(25).Take(7).Concat(visits.Skip(36).Take(7)).Select(v => $"{v.X:0}/{v.Z:0}")),
+        string.Join(", ", Enumerable.Repeat("291/-246, 332/-240, 414/-212, 433/-248, 429/-259, 433/-300, 390/-284", 2)));
+    foreach (var goal in new[] { "Island Crystal Cluster", "Yellowish Rock" })
+    {
+        // With room for stone everything happens on the lowest floor.
+        var room = fullOfStone with { Stock = [] };
+        var (wants, seen, place, far, round) = (places.Nodes.Where(n => n.Type == goal).ToList(), new SpotMemory(), new System.Numerics.Vector3(263, 53, -149), 0f, new List<NodeInfo>());
+        for (var step = 0; step < 44; step++)
+        {
+            var next = Gathering.NextOfLowestRound(places, room, data, place, id => seen.Wait(id, 0))
+                ?? wants.Where(c => seen.Wait(c.Id, 0) == 0).MinBy(c => System.Numerics.Vector3.Distance(place, Spot(c)));
+            if (next == null)
+            {
+                var first = wants.OrderBy(c => seen.Wait(c.Id, 0)).ThenBy(c => System.Numerics.Vector3.Distance(place, Spot(c))).First();
+                next = Gathering.Fillers(places, room, data, place, Spot(first), true, true, seen.Wait(first.Id, 0), id => seen.Wait(id, 0))[0];
+            }
+
+            if (step >= 22)
+                far += System.Numerics.Vector3.Distance(place, Spot(next));
+            seen.Gathered(next.Id, 0);
+            round.Add(next);
+            place = Spot(next);
+        }
+
+        Check($"{goal}: only the eleven spots of the lowest floor, all in every round", (round.All(n => n.Y is > 50 and < 56), round.Skip(33).Select(n => n.Id).Distinct().Count(), round.Skip(33).Count(n => n.Type == goal)), (true, 11, wants.Count));
+        Check($"{goal}: the shortest round, without a ride", (far / 2 < 180, round.Skip(33).Zip(round.Skip(34)).All(p => System.Numerics.Vector3.Distance(Spot(p.First), Spot(p.Second)) < 26)), (true, true));
+        Console.WriteLine($"  A round is about {far / 2:0} yalms: {string.Join(", ", round.Skip(33).Select(n => $"{n.Type[0]}{n.X:0}/{n.Z:0}"))}");
+    }
+
+    NodeInfo? OnRound(IslandSnapshot with, float y, params uint[] gone) => Gathering.NextOfLowestRound(places, with, data, new(256, y, -113), id => gone.Contains(id) ? 3 : 0);
+    var withRoom = fullOfStone with { Stock = [] };
+    Check("the round goes on behind gathered and broken spots", (OnRound(withRoom, 53)?.Id, OnRound(withRoom, 53, 10187842)?.Id, OnRound(withRoom, 53, 10187842, 10187840)?.Id), ((uint?)10187842, (uint?)10187840, (uint?)10187843));
+    // Seen on 2026-12-31: with only eleven spots, the order of the last round stays until ten others were gathered elsewhere.
+    uint[] oldOrder = [10187843, 10187842, 10187836, 10335303, 10187837, 10187839, 10187841, 10187840, 10187838, 10187844, 10187845];
+    var keeps = new SpotMemory();
+    foreach (var id in oldOrder)
+        keeps.Gathered(id, 0);
+    List<uint> Walk(int steps)
+    {
+        var (stand, ids) = (new System.Numerics.Vector3(263, 53, -149), new List<uint>());
+        for (var i = 0; i < steps && Gathering.NextOfLowestRound(places, withRoom, data, stand, id => keeps.Wait(id, 0)) is { } n; i++)
+        {
+            keeps.Gathered(n.Id, 0);
+            ids.Add(n.Id);
+            stand = Spot(n);
+        }
+
+        return ids;
+    }
+
+    Check("an old order stays", Walk(11).SequenceEqual(oldOrder), true);
+    for (var i = 1u; i <= 10; i++)
+        keeps.Gathered(i, 0);
+    Check("and ends after ten spots elsewhere", string.Join(" ", Walk(11)), "10187837 10187839 10187842 10187840 10187843 10187845 10187836 10335303 10187844 10187838 10187841");
+    Check("no such round from another floor or with full stone", (OnRound(withRoom, 75), OnRound(fullOfStone, 53)), ((NodeInfo?)null, (NodeInfo?)null));
+    Check("these four items only come from the lowest floor", string.Join(", ", Gathering.Items(data).Where(Gathering.OnlyOnLowestFloor).Select(i => i.Name).Order()), "Island Crystal Formation, Island Gold Ore, Island Hawk's Eye Sand, Island Yellow Copper Ore");
+    Check("nothing to go to with everything full", Gathering.Fillers(places, caveOpen with { Rank = 18, Stock = data.Items.ToDictionary(i => i.Id, _ => 999) }, data, new(294, 53, -124), new(294, 53, -124), true, true, 7, _ => 0).Count, 0);
+    Check("a ramp up and one down", string.Join(", ", Farming.Ramps(data).Select(r => $"{r.Way[0].Y:0} to {r.Way[^1].Y:0}")), "53 to 76, 76 to 53");
+    var once = new SpotMemory();
+    once.Gathered(1, 0);
+    for (var i = 2u; i < 11; i++)
+        once.Gathered(i, 0);
+    once.Empty(99, 0);
+    once.Empty(1, 0);
+    Check("looking at empty spots does not count", (once.Wait(1, 0), once.Wait(2, 0), once.Wait(99, 0), once.Wait(1, 1800000)), (1, 2, 10, 0));
     var unfarmed = Gathering.Items(data).Where(i => Gathering.CanFarm(s, i, data) && Farming.Best(new Dictionary<string, int> { [i.Name] = 30 }, s, data, FarmRoute.All) == null).Select(i => i.Name);
     Check("every open item has a route", string.Join(", ", unfarmed), "");
     Console.WriteLine("Routes at rank 13: " + string.Join("; ", Gathering.Items(data).Where(i => Gathering.CanFarm(s, i, data)).GroupBy(i => Farming.Best(new Dictionary<string, int> { [i.Name] = 30 }, s, data, FarmRoute.All)?.Name).Select(g => $"{g.Key} <- {string.Join(", ", g.Select(i => Planner.Short(i.Name)))}")));
